@@ -1,0 +1,69 @@
+// Plain-words briefs from fixed templates. No model writes text: each sentence is a template filled with
+// facts, and every fact placeholder ("{f3}") links to the calls that produced it.
+
+import { fmtAmount, short } from "./format.js";
+
+const VERDICT = {
+  approve: "Countersign votes yes: every rule in the policy passes.",
+  reject: "Countersign votes no",
+  escalate: "Countersign does not vote and hands this to the signers",
+};
+
+function name(report, r) {
+  return r.label || short(r.owner);
+}
+
+function sym(report, asset) {
+  return report.assets?.[asset]?.symbol || short(asset);
+}
+
+/** Headline: what happens, in one sentence, with fact placeholders. */
+export function headline(report) {
+  const fx = report.effects || { out: [], in: [], recipients: [], powers: [] };
+  if (report.unsupported) return `A ${report.unsupported} proposal that Countersign does not read yet.`;
+  if (report.kind === "ConfigTransaction") return `Changes the multisig itself: ${fx.powers.map((p) => `{${p.fact}}`).join("; ")}.`;
+  if (report.type === "payment") {
+    const parts = fx.out.map((e) => `{${e.fact}} ({${e.usdFact}})`).join(" and ");
+    const to = [...new Set(fx.recipients.map((r) => name(report, r)))];
+    const share = report.shareFact ? `, {${report.shareFact}} of the treasury` : "";
+    return `Sends ${parts} to ${to.join(", ") || "another account"}${share}.`;
+  }
+  if (report.type === "swap") {
+    return `Swaps ${fx.out.map((e) => `{${e.fact}} ({${e.usdFact}})`).join(" + ")} for ${fx.in.map((e) => `{${e.fact}} ({${e.usdFact}})`).join(" + ")}.`;
+  }
+  if (report.type === "control") return `Moves no funds but changes control: ${fx.powers.map((p) => `{${p.fact}}`).join("; ")}.`;
+  return "Moves nothing out of the vault.";
+}
+
+/** The verdict line, naming the first rule that decided it. */
+export function verdict(decision, checks) {
+  const failed = checks.filter((c) => c.status === "fail");
+  if (decision === "approve") return VERDICT.approve;
+  const first = decision === "reject" ? failed.find((c) => c.action === "reject") : failed[0];
+  return `${VERDICT[decision]}: ${first ? first.text : "nothing it could check"}.`;
+}
+
+/** Replaces {fN} placeholders with fact displays (for memos, alerts and plain text). */
+export function plain(text, facts) {
+  return text.replace(/\{(f\d+)\}/g, (_, id) => facts.find((f) => f.id === id)?.display ?? "?");
+}
+
+/** Short reason written on chain with the vote (memo). Kept under 200 bytes. */
+export function voteMemo({ decision, report, checks, url }) {
+  const failed = checks.filter((c) => c.status === "fail");
+  const reason =
+    decision === "approve"
+      ? `${checks.filter((c) => c.status === "pass").length} policy checks passed`
+      : (failed.find((c) => c.action === "reject") || failed[0])?.text || "see brief";
+  let memo = `Countersign ${decision.toUpperCase()} #${report.index}: ${reason}`;
+  const tail = url ? ` ${url}` : "";
+  const max = 200 - new TextEncoder().encode(tail).length;
+  while (new TextEncoder().encode(memo).length > max) memo = memo.slice(0, -2);
+  if (memo.length < `Countersign ${decision.toUpperCase()} #${report.index}: ${reason}`.length) memo = memo.trimEnd() + "…";
+  return memo + tail;
+}
+
+export function amountLine(report) {
+  const fx = report.effects || { out: [] };
+  return fx.out.map((e) => `${fmtAmount(e.amount)} ${sym(report, e.asset)}`).join(" + ");
+}

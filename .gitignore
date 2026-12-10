@@ -1,0 +1,25 @@
+# Secrets and local config
+.env
+.env.*
+!.env.example
+.dev.vars
+.secrets/
+*keypair*.json
+id.json
+
+# Dependencies and build output
+node_modules/
+.wrangler/
+dist/
+cache/
+
+# Internal working notes stay local
+PLAN.md
+STATUS.md
+FOUNDER_STEPS.md
+submission/
+video/
+
+# OS
+.DS_Store
+Thumbs.db

@@ -1,0 +1,71 @@
+{
+  "name": "Default treasury policy",
+  "reportCurrency": "eur",
+  "rules": {
+    "simulationSucceeds": {
+      "on": true,
+      "action": "escalate"
+    },
+    "knownTokensOnly": {
+      "on": true,
+      "action": "reject"
+    },
+    "namedTokenIsGenuine": {
+      "on": true,
+      "action": "reject"
+    },
+    "memoMatchesEffect": {
+      "on": true,
+      "tolerance": 0.02,
+      "action": "reject"
+    },
+    "hiddenControlChange": {
+      "on": true,
+      "action": "reject"
+    },
+    "announcedControlChange": {
+      "on": true,
+      "action": "escalate"
+    },
+    "thresholdNotLowered": {
+      "on": true,
+      "action": "reject"
+    },
+    "lookalikeRecipient": {
+      "on": true,
+      "action": "reject"
+    },
+    "maxPaymentUsd": {
+      "on": true,
+      "value": 50000,
+      "action": "escalate"
+    },
+    "maxTreasuryShare": {
+      "on": true,
+      "value": 0.1,
+      "action": "escalate"
+    },
+    "newRecipientMaxUsd": {
+      "on": true,
+      "value": 5000,
+      "action": "escalate"
+    },
+    "maxSwapShortfall": {
+      "on": true,
+      "value": 0.015,
+      "action": "reject"
+    },
+    "maxShareOfLiquidity": {
+      "on": true,
+      "value": 0.05,
+      "action": "escalate"
+    },
+    "unknownPrograms": {
+      "on": true,
+      "allow": [
+        "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"
+      ],
+      "action": "escalate"
+    }
+  }
+}
