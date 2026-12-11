@@ -52,7 +52,7 @@
 
     <section class="wrap" id="try">
       <h2>Try it: create a real proposal</h2>
-      <p class="sub">Each button creates a real Squads proposal on devnet, signed by the proposer. Countersign is not told about it: its own loop finds it within a minute, reviews it and votes. No wallet or SOL needed.</p>
+      <p class="sub">Each button creates a real Squads proposal on devnet, signed by the proposer. Countersign is not told about it: its own loop finds it within ten minutes, reviews it and votes. No wallet or SOL needed.</p>
       <div class="scenarios" id="scenarios"></div>
       <div class="toast" id="toast" hidden></div>
     </section>
@@ -86,7 +86,7 @@
     <section class="wrap how">
       <h2>How it works</h2>
       <ol class="steps">
-        <li><b>Watch.</b> A Cloudflare cron runs the agent every minute. It reads the multisig account and the newest proposal accounts straight from Solana.</li>
+        <li><b>Watch.</b> A Cloudflare cron runs the agent every 10 minutes. It reads the multisig account straight from Solana, and the newest proposal accounts whenever something changed.</li>
         <li><b>Decode and simulate.</b> It decodes the vault transaction (System, SPL Token, Token-2022, upgrades, Squads config) and replays it with <code>simulateTransaction</code> as the vault, so it sees real balance and authority changes, not labels.</li>
         <li><b>Price and check with Coingecko.</b> Onchain prices, token identity, liquidity and swap fairness; on mainnet, the vault's whole portfolio and payment history from Coingecko's Solana wallet endpoints.</li>
         <li><b>Decide.</b> The written policy turns facts into approve, reject or hand to signers. Every sentence comes from a template; every number links to the call it came from.</li>

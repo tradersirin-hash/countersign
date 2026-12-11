@@ -12,7 +12,7 @@ Countersign joins a Squads v4 multisig as a member with one permission: **Vote**
 
 | You are asking | Where to see the answer |
 |---|---|
-| **Does it act reliably on its own?** | The agent loop ([src/loop.js](src/loop.js)) runs every minute as a Cloudflare cron, and the same code runs locally with `npm run agent -- --loop`. It finds new proposals in the demo treasury, reviews each one and votes with its own key; nobody tells it a proposal exists. Each card says which runner reviewed it, and every vote is a devnet transaction you can open. The policy is a JSON file ([policy.json](policy.json)), the decision is a pure function of the facts, and `npm test` replays real proposals offline to the same decisions. When Coingecko data or a simulation is missing, Countersign never votes no on a guess: it hands the proposal to the humans. |
+| **Does it act reliably on its own?** | The agent loop ([src/loop.js](src/loop.js)) runs every 10 minutes as a Cloudflare cron, and the same code runs locally with `npm run agent -- --loop`. It finds new proposals in the demo treasury, reviews each one and votes with its own key; nobody tells it a proposal exists. Each card says which runner reviewed it, and every vote is a devnet transaction you can open. The policy is a JSON file ([policy.json](policy.json)), the decision is a pure function of the facts, and `npm test` replays real proposals offline to the same decisions. When Coingecko data or a simulation is missing, Countersign never votes no on a guess: it hands the proposal to the humans. |
 | **Are its answers grounded in data?** | Every number in a brief is a row in a fact table, and every row names the call that produced it (`cg3` = a Coingecko call, `sol4` = a Solana read). Click a source chip on any card, or **Show the API**, to see the endpoint, its parameters and why it was called. The sentences are fixed templates; nothing in them is free-form. |
 | **Is Coingecko data doing the work?** | Coingecko answers decide the vote: whether a token is real, whether the token named in the memo is the one Coingecko lists, what the transfer is worth, what share of the treasury it is, how a swap compares with market value, and how deep the token's liquidity is. See [How Coingecko API is used](#how-coingecko-api-is-used). |
 | **Is Solana used for real?** | Squads v4 accounts are decoded and the vote instructions are built by hand from the program's IDL (no SDK). Each proposal is simulated with `simulateTransaction`. Votes are real Squads `proposal_approve` / `proposal_reject` transactions with the reason in a memo. Any mainnet multisig can be checked read-only. |
@@ -69,7 +69,7 @@ The two wallet endpoints are Coingecko's Solana wallet data and need a paid plan
 
 - **Squads v4 without an SDK.** Account layouts and instructions come from the program's IDL ([src/squads.js](src/squads.js)): multisig, proposal, vault and config transactions, `proposal_approve` / `proposal_reject` with a memo, plus the setup instructions used by the scripts. PDAs are derived in [src/pda.js](src/pda.js).
 - **Simulation.** The vault message is rebuilt as a v0 transaction with the vault as fee payer and run through `simulateTransaction` (`sigVerify: false`, `replaceRecentBlockhash: true`), returning the post-state of the accounts that can hold value ([src/simulate.js](src/simulate.js)).
-- **On-chain votes.** Countersign's devnet key holds only the Vote permission in the demo multisig. Each vote is a Squads vote instruction plus a Memo instruction with the reason and a link to the card.
+- **On-chain votes.** Countersign's devnet key holds only the Vote permission in the demo multisig. It is a devnet-only key made for this demo: it holds nothing of value and is never funded on mainnet. Each vote is a Squads vote instruction plus a Memo instruction with the reason and a link to the card.
 - **Read-only mainnet checker.** Paste any Squads v4 multisig on the live page (or run `npm run check -- <multisig>`): Countersign reads its open proposals from mainnet, simulates them and shows how it would vote. Nothing is signed or sent.
 
 ## Run it
@@ -111,7 +111,9 @@ npx wrangler secret put PROPOSER_DEVNET_SECRET
 npx wrangler deploy
 ```
 
-The Solana Foundation's public endpoints refuse Cloudflare Workers and other free endpoints rate-limit them, so the Worker needs its own RPC URLs (a free plan from an RPC provider is enough). The free Workers plan allows one review per cron run; the cron runs every minute.
+The Solana Foundation's public endpoints refuse Cloudflare Workers and other free endpoints rate-limit them, so the Worker needs its own RPC URLs (a free plan from an RPC provider is enough). The free Workers plan allows one review per cron run; the cron runs every 10 minutes and, while nothing changes, reads only the multisig account.
+
+Requests to the configured endpoints are counted in D1 (`rpc_daily`) against `RPC_DAILY_CREDITS` (default 5,000 a day, set in `wrangler.toml`). The mainnet checker stops at 60% of that, so the agent can always read, and its answers are cached (proposal lists for 10 minutes, reviews for an hour). Endpoint URLs can carry a key, so they never appear in an answer or a log: errors call such an endpoint "configured endpoint".
 
 ## The policy
 

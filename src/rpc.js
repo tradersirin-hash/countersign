@@ -2,12 +2,43 @@
 // error, an HTTP error or a rate limit the next endpoint is tried. RPC-level errors (a bad request) are not retried.
 //
 // The Solana Foundation endpoints answer 403 to Cloudflare Workers, so the defaults put keyless public
-// endpoints that accept Worker traffic first. SOLANA_RPC_DEVNET / SOLANA_RPC_MAINNET override them.
+// endpoints that accept Worker traffic first. SOLANA_RPC_DEVNET / SOLANA_RPC_MAINNET go in front of them.
+//
+// A configured ("keyed") endpoint can carry a key in its URL and has a credit allowance: every request to it
+// goes through `spend` first (which may refuse, and then the next endpoint is tried), and its URL never appears
+// in an error or a log line: errors name it "configured endpoint" and every message passes through redact().
 
 export const RPC_DEFAULTS = {
   devnet: "https://solana-devnet.gateway.tatum.io,https://solana-devnet.api.onfinality.io/public,https://api.devnet.solana.com",
   mainnet: "https://solana-rpc.publicnode.com,https://solana.api.onfinality.io/public,https://api.mainnet-beta.solana.com",
 };
+
+// Credits per call on a keyed endpoint (an RPC provider's free plan: getProgramAccounts 10, other reads 1).
+const CREDITS = { getProgramAccounts: 10 };
+export const credits = (method) => CREDITS[method] || 1;
+
+/**
+ * Text that may reach a page or a log, without any endpoint: each URL, its path, its query and its values are
+ * cut out, and so is anything that looks like a key (`api-key=...`).
+ */
+export function redact(text, urls = []) {
+  let s = String(text ?? "");
+  const parts = [];
+  for (const url of [].concat(urls).filter(Boolean)) {
+    parts.push(url, url.replace(/\/+$/, ""));
+    try {
+      const u = new URL(url);
+      parts.push(u.href, `${u.origin}${u.pathname}`, u.search.slice(1), ...u.searchParams.values(), ...u.pathname.split("/").filter((p) => p.length >= 12));
+    } catch {
+      // not a URL: the whole string is cut out
+    }
+  }
+  for (const p of parts.filter((x) => x && x.length >= 6).sort((a, b) => b.length - a.length)) s = s.split(p).join("[endpoint]");
+  return s.replace(/((?:api[-_]?)?key|token|secret)=[^&\s"'<>]+/gi, "$1=[hidden]");
+}
+
+/** Thrown by a `spend` hook when the day's credits for keyed endpoints are used up. */
+export class BudgetError extends Error {}
 
 // Endpoints that refused a JSON-RPC batch (paid-only, blocked). Remembered for the life of the isolate.
 const NO_BATCH = new Set();
@@ -26,13 +57,33 @@ export class RpcError extends Error {
 }
 
 export class Rpc {
-  constructor(urls, { fetchImpl = (...a) => fetch(...a), timeoutMs = 20000, log = null, retries = 2 } = {}) {
+  constructor(urls, { fetchImpl = (...a) => fetch(...a), timeoutMs = 20000, log = null, retries = 2, keyed = [], spend = null } = {}) {
     this.urls = String(urls).split(",").map((u) => u.trim()).filter(Boolean);
+    this.keyed = new Set([].concat(keyed).flatMap((k) => String(k || "").split(",")).map((u) => u.trim()).filter(Boolean));
+    this.spend = spend;
     this.fetchImpl = fetchImpl;
     this.timeoutMs = timeoutMs;
     this.log = log;
     this.retries = retries;
     this.calls = 0;
+  }
+
+  /** How an endpoint is named in errors and logs: its host, or "configured endpoint" for a keyed one. */
+  label(url) {
+    if (this.keyed.has(url)) return "configured endpoint";
+    try {
+      return new URL(url).host;
+    } catch {
+      return "endpoint";
+    }
+  }
+
+  clean(text) {
+    return redact(text, [...this.urls, ...this.keyed]);
+  }
+
+  async charge(url, method, n) {
+    if (this.spend && this.keyed.has(url)) await this.spend(method, n ?? credits(method));
   }
 
   async call(method, params = []) {
@@ -45,8 +96,8 @@ export class Rpc {
         } catch (e) {
           if (e instanceof RpcError) throw e;
           if (/429|rate|too many/i.test(e.message)) limited++;
-          errors.push(`${new URL(url).host}: ${e.message}`);
-          this.log?.(`rpc ${method} via ${new URL(url).host} failed: ${e.message}`);
+          errors.push(`${this.label(url)}: ${this.clean(e.message)}`);
+          this.log?.(this.clean(`rpc ${method} via ${this.label(url)} failed: ${e.message}`));
         }
       }
       // every endpoint said "slow down": wait and go round once more
@@ -59,6 +110,7 @@ export class Rpc {
   }
 
   async once(url, method, params) {
+    await this.charge(url, method);
     this.calls++;
     const res = await this.fetchImpl(url, {
       method: "POST",
@@ -70,8 +122,10 @@ export class Rpc {
     const body = await res.json();
     if (body.error) {
       // rate limits, paid-only methods and node-side overload are worth another endpoint
-      if (endpointRefusal(body.error)) throw new Error(String(body.error.message || "refused").slice(0, 120));
-      throw new RpcError(method, body.error);
+      if (endpointRefusal(body.error)) throw new Error(this.clean(String(body.error.message || "refused").slice(0, 120)));
+      const e = new RpcError(method, body.error);
+      e.message = this.clean(e.message);
+      throw e;
     }
     return body.result;
   }
@@ -86,6 +140,7 @@ export class Rpc {
     for (const url of this.urls) {
       if (NO_BATCH.has(url)) continue;
       try {
+        await this.charge(url, "batch", calls.reduce((n, [method]) => n + credits(method), 0));
         this.calls++;
         const res = await this.fetchImpl(url, {
           method: "POST",
@@ -111,7 +166,7 @@ export class Rpc {
         for (const r of body) if (typeof r.id === "number" && !r.error) out[r.id] = r.result;
         return out;
       } catch (e) {
-        this.log?.(`rpc batch via ${new URL(url).host} failed: ${e.message}`);
+        this.log?.(this.clean(`rpc batch via ${this.label(url)} failed: ${e.message}`));
       }
     }
     const out = [];

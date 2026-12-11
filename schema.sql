@@ -8,7 +8,8 @@ CREATE TABLE IF NOT EXISTS multisigs (
   source TEXT NOT NULL,             -- demo | registered
   added_at INTEGER NOT NULL,
   last_seen_index INTEGER NOT NULL DEFAULT 0,
-  active INTEGER NOT NULL DEFAULT 1
+  active INTEGER NOT NULL DEFAULT 1,
+  checked_at INTEGER NOT NULL DEFAULT 0  -- last full read of its proposal accounts
 );
 
 -- One row per reviewed proposal: the full report (facts, checks, trace) and the vote it led to.
@@ -71,4 +72,10 @@ CREATE TABLE IF NOT EXISTS quota (
   day TEXT NOT NULL,
   count INTEGER NOT NULL DEFAULT 0,
   last_at INTEGER NOT NULL DEFAULT 0
+);
+
+-- Credits spent today on the configured RPC endpoints (they share a provider allowance with other apps).
+CREATE TABLE IF NOT EXISTS rpc_daily (
+  day TEXT PRIMARY KEY,             -- UTC date
+  credits INTEGER NOT NULL
 );

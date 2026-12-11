@@ -37,10 +37,11 @@ function renderStatus() {
   const s = STATUS;
   const el = $("#agent-status");
   const last = s.lastRun;
-  const fresh = last && Date.now() - last.started_at < 3 * 60e3;
+  const every = s.scanEveryMinutes || 10;
+  const fresh = last && Date.now() - last.started_at < (every * 2 + 1) * 60e3;
   const t = s.totals || {};
   el.innerHTML = `<span class="dot ${fresh ? "live" : "stale"}"></span>
-    <span><b>Agent ${fresh ? "online" : "waiting"}</b> · ${last ? `last scan ${ago(last.started_at)}` : "no scan yet"} · scans every minute</span>
+    <span><b>Agent ${fresh ? "online" : "waiting"}</b> · ${last ? `last scan ${ago(last.started_at)}` : "no scan yet"} · scans every ${every === 1 ? "minute" : `${every} minutes`}</span>
     <span class="small">${t.reviews || 0} proposals reviewed · ${t.approvals || 0} yes · ${t.rejections || 0} no · ${t.escalations || 0} handed to signers</span>
     <span class="small">${s.agentKeyConfigured ? "Votes are signed by the cron with Countersign's devnet key." : `This deployment reviews but does not sign votes yet (no agent key set)${s.lastVoteRunner === "local" ? "; the votes below were cast with the same code from the local runner" : ""}.`}</span>`;
 

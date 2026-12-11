@@ -3,7 +3,7 @@
 //
 // One pass: for each watched devnet multisig, read the newest proposals, record status changes, and review +
 // vote on the oldest active proposal it has not handled yet. One review per pass keeps a Worker run inside
-// the free plan's subrequest budget; the cron runs every minute.
+// the free plan's subrequest budget; the cron runs every 10 minutes.
 
 import { loadMultisig, loadProposals } from "./reader.js";
 import { reviewProposal, castVote } from "./agent.js";
@@ -33,24 +33,55 @@ export async function ensureDemo(db, devnet) {
  * @param {Function} o.link    (path) => public URL
  * @param {string} o.runner    where this pass ran ("cloudflare-cron" or "local")
  */
-export async function runAgent({ db, rpc, makeCg, agent, devnet, config, policy, link, runner, maxReviews = 1, log = () => {} }) {
+const migrations = new WeakMap();
+
+/** Schema changes made after the first deploy. Runs once per database handle; each step tolerates "already done". */
+export function migrate(db) {
+  if (!migrations.has(db)) {
+    migrations.set(
+      db,
+      (async () => {
+        await db.prepare("CREATE TABLE IF NOT EXISTS rpc_daily (day TEXT PRIMARY KEY, credits INTEGER NOT NULL)").run();
+        await Promise.resolve()
+          .then(() => db.prepare("ALTER TABLE multisigs ADD COLUMN checked_at INTEGER NOT NULL DEFAULT 0").run())
+          .catch(() => {}); // the column exists
+      })(),
+    );
+  }
+  return migrations.get(db);
+}
+
+/**
+ * Each pass reads every watched multisig account (one read). The proposal accounts are read again only when
+ * the multisig's transaction index moved, when a proposal still waits for a vote, or when the last full read is
+ * older than `refreshMs` (to pick up status changes made by the humans).
+ */
+export async function runAgent({ db, rpc, makeCg, agent, devnet, config, policy, link, runner, maxReviews = 1, refreshMs = 60 * 60e3, log = () => {}, clean = (t) => t }) {
   const started = Date.now();
+  await migrate(db);
   await ensureDemo(db, devnet);
   const { results: watched } = await db
-    .prepare("SELECT address FROM multisigs WHERE network = 'devnet' AND active = 1 ORDER BY source = 'demo' DESC, added_at LIMIT 5")
+    .prepare("SELECT address, last_seen_index, checked_at FROM multisigs WHERE network = 'devnet' AND active = 1 ORDER BY source = 'demo' DESC, added_at LIMIT 5")
     .all();
   let scanned = 0;
   let reviewed = 0;
   let voted = 0;
   const notes = [];
   const done = [];
-  for (const { address } of watched) {
+  for (const { address, last_seen_index: lastSeen, checked_at: checkedAt } of watched) {
     if (reviewed >= maxReviews) break;
     try {
       const ms = await loadMultisig(rpc, address);
       if (ms.error) {
         notes.push(`${address.slice(0, 4)}: ${ms.error}`);
         continue;
+      }
+      if (ms.transactionIndex === lastSeen && started - (checkedAt || 0) < refreshMs) {
+        const waiting = await db
+          .prepare("SELECT COUNT(*) AS n FROM reviews WHERE network = 'devnet' AND multisig = ? AND status = 'Active' AND decision != 'escalate' AND vote_sig IS NULL AND vote_attempts < 3")
+          .bind(address)
+          .first();
+        if (!waiting?.n) continue; // nothing new: one account read this pass
       }
       const entries = await loadProposals(rpc, ms, { count: 6 });
       scanned += entries.length;
@@ -76,6 +107,7 @@ export async function runAgent({ db, rpc, makeCg, agent, devnet, config, policy,
           return row.decision !== "escalate" && !row.vote_sig && row.vote_attempts < 3;
         })
         .sort((a, b) => a.index - b.index);
+      let left = todo.length;
       for (const entry of todo) {
         if (reviewed >= maxReviews) break;
         const cg = makeCg();
@@ -130,13 +162,18 @@ export async function runAgent({ db, rpc, makeCg, agent, devnet, config, policy,
             scenario?.signature || report.createdTx || null,
           )
           .run();
+        left--;
         done.push({ multisig: address, index: entry.index, decision: report.decision, vote });
         log(`reviewed #${entry.index}: ${report.decision}${vote.sent ? `, voted ${vote.vote} ${vote.signature}` : ` (${vote.skipped || vote.error || "no vote"})`}`);
       }
-      await db.prepare("UPDATE multisigs SET last_seen_index = ? WHERE address = ?").bind(ms.transactionIndex, address).run();
+      // the index only counts as seen once every new proposal up to it has been handled
+      await db
+        .prepare("UPDATE multisigs SET last_seen_index = ?, checked_at = ? WHERE address = ?")
+        .bind(left ? lastSeen : ms.transactionIndex, started, address)
+        .run();
     } catch (e) {
-      notes.push(`${address.slice(0, 4)}: ${e.message}`.slice(0, 200));
-      log(`error on ${address}: ${e.stack || e.message}`);
+      notes.push(clean(`${address.slice(0, 4)}: ${e.message}`).slice(0, 200));
+      log(clean(`error on ${address}: ${e.stack || e.message}`));
     }
   }
   await db

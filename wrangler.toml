@@ -9,9 +9,9 @@ binding = "ASSETS"
 not_found_handling = "single-page-application"
 run_worker_first = ["/api/*"]
 
-# The agent loop: every minute, review new proposals in the watched devnet multisigs and vote.
+# The agent loop: every 10 minutes, review new proposals in the watched devnet multisigs and vote.
 [triggers]
-crons = ["* * * * *"]
+crons = ["*/10 * * * *"]
 
 [[d1_databases]]
 binding = "DB"
@@ -21,6 +21,8 @@ database_id = "28ab451c-58a1-48b6-a452-0d5ac4af2886"
 [vars]
 COINGECKO_PLAN = "pro"
 PUBLIC_URL = "https://countersign.tradersirin.workers.dev"
+# Credits a day on the configured RPC endpoints (SOLANA_RPC_DEVNET / SOLANA_RPC_MAINNET); counted in D1 (rpc_daily).
+RPC_DAILY_CREDITS = "5000"
 
 [observability]
 enabled = true
@@ -30,4 +32,5 @@ enabled = true
 #                           without a key the agent falls back to Coingecko's keyless public endpoints)
 #   AGENT_DEVNET_SECRET     Countersign's devnet-only keypair (Vote permission in the demo multisig), solana-keygen JSON array
 #   PROPOSER_DEVNET_SECRET  devnet-only proposer keypair that creates the scenario proposals
-# Optional vars: SOLANA_RPC_DEVNET, SOLANA_RPC_MAINNET (comma-separated endpoint lists)
+#   SOLANA_RPC_DEVNET       devnet RPC URL (may carry a key; never shown in answers or logs)
+#   SOLANA_RPC_MAINNET      mainnet RPC URL, same, for the read-only checker
