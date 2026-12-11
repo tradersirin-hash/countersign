@@ -275,7 +275,16 @@ export async function analyzeProposal({ network, rpc, cg, multisig, entry, confi
   }
 
   // ---- recipients: history and look-alikes ----
-  const type = effects.in.length && effects.out.length ? "swap" : effects.out.length ? "payment" : effects.powers.length ? "control" : "other";
+  const type =
+    effects.in.length && effects.out.length
+      ? "swap"
+      : effects.wraps?.length && !effects.recipients.length
+        ? "wrap" // swap whose result is unknown: the simulation failed
+        : effects.out.length
+          ? "payment"
+          : effects.powers.length
+            ? "control"
+            : "other";
   report.type = type;
   if (type === "payment" && effects.recipients.length) {
     let hist;
@@ -419,14 +428,20 @@ function netSol(out, inn) {
 }
 
 /** Fallback when simulation fails: transfers and control changes read from the instructions themselves. */
-function effectsFromActions(actions, vault) {
+export function effectsFromActions(actions, vault) {
   const out = [];
   const recipients = [];
   const powers = [];
+  const wraps = [];
+  // SOL sent to a token account that the same transaction syncs as wrapped SOL and closes back to the vault is the
+  // vault's own wrapped-SOL account (the first step of a swap), not a payment to someone else
+  const synced = new Set(actions.filter((a) => a.type === "syncNative").map((a) => a.account));
+  const ownTemp = new Set(actions.filter((a) => a.type === "closeTokenAccount" && a.destination === vault && a.authority === vault).map((a) => a.account));
   for (const a of actions) {
     if (a.type === "solTransfer" && a.from === vault) {
       mergeInto(out, SOL, BigInt(a.lamports), 9);
-      recipients.push({ owner: a.to, account: a.to, asset: SOL, raw: a.lamports, decimals: 9 });
+      if (synced.has(a.to) && ownTemp.has(a.to)) wraps.push({ account: a.to, asset: SOL, raw: a.lamports, decimals: 9 });
+      else recipients.push({ owner: a.to, account: a.to, asset: SOL, raw: a.lamports, decimals: 9 });
     }
     if (a.type === "tokenTransfer" && a.authority === vault && a.mint && a.decimals !== undefined) {
       mergeInto(out, a.mint, BigInt(a.amount), a.decimals);
@@ -434,7 +449,7 @@ function effectsFromActions(actions, vault) {
     }
     if (a.power) powers.push({ type: a.type, target: a.source || a.target || a.programId || a.stakeAccount || null, to: a.delegate || a.newAuthority || null, unlimited: a.unlimited || false });
   }
-  return { source: "instructions", out, in: [], recipients: recipients.filter((r) => r.owner), powers };
+  return { source: "instructions", out, in: [], recipients: recipients.filter((r) => r.owner), powers, wraps };
 }
 
 async function treasury({ network, rpc, cg, vault, assets, aliases, sol }) {

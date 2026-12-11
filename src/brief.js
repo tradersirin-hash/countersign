@@ -34,6 +34,12 @@ export function headline(report) {
   if (report.type === "swap") {
     return `Swaps ${fx.out.map((e) => `{${e.fact}} ({${e.usdFact}})`).join(" + ")} for ${fx.in.map((e) => `{${e.fact}} ({${e.usdFact}})`).join(" + ")}.`;
   }
+  if (report.type === "wrap") {
+    const progs = [...new Set((report.actions || []).filter((a) => a.type === "unknownProgram").map((a) => a.programLabel || short(a.program)))];
+    const parts = fx.out.map((e) => `{${e.fact}} ({${e.usdFact}})`).join(" and ");
+    const share = report.shareFact ? `, {${report.shareFact}} of the treasury,` : "";
+    return `Wraps ${parts}${share} in the vault's own token account and hands it to ${progs.join(", ") || "another program"}, most likely a swap; the simulation failed, so what comes back is unknown.`;
+  }
   if (report.type === "control") return `Moves no funds but changes control: ${fx.powers.map((p) => `{${p.fact}}`).join("; ")}.`;
   return "Moves nothing out of the vault.";
 }

@@ -165,7 +165,7 @@ function renderCard(r, { cluster, readOnly = false }) {
     <div class="card-top">
       <span class="verdict-chip">${readOnly ? `Would be: ${d.chip}` : d.chip}</span>
       <span class="idx">Proposal #${r.index}</span>
-      <span class="small">${esc(r.kind === "ConfigTransaction" ? "config change" : r.type || "")}</span>
+      <span class="small">${esc(r.kind === "ConfigTransaction" ? "config change" : r.type === "wrap" ? "swap, result unknown" : r.type || "")}</span>
       <span class="small when">${r.generatedAt ? `reviewed ${ago(Date.parse(r.generatedAt))}` : ""}${RUNNER[r.runner] ? ` · ${RUNNER[r.runner]}` : ""}</span>
     </div>
     ${r.memo ? `<p class="memo">Proposer wrote: <q>${esc(r.memo)}</q></p>` : `<p class="memo">No memo from the proposer.</p>`}
