@@ -1,4 +1,4 @@
-// Plain-words briefs from fixed templates. No model writes text: each sentence is a template filled with
+// Plain-words briefs from fixed templates. Nothing is free-form: each sentence is a template filled with
 // facts, and every fact placeholder ("{f3}") links to the calls that produced it.
 
 import { fmtAmount, short, shortLong } from "./format.js";
@@ -58,11 +58,14 @@ export function voteMemo({ decision, report, checks, url }) {
     decision === "approve"
       ? `${checks.filter((c) => c.status === "pass").length} policy checks passed`
       : (failed.find((c) => c.action === "reject") || failed[0])?.text || "see brief";
-  let memo = `Countersign ${decision.toUpperCase()} #${report.index}: ${reason}`;
+  const bytes = (s) => new TextEncoder().encode(s).length;
   const tail = url ? ` ${url}` : "";
-  const max = 200 - new TextEncoder().encode(tail).length;
-  while (new TextEncoder().encode(memo).length > max) memo = memo.slice(0, -2);
-  if (memo.length < `Countersign ${decision.toUpperCase()} #${report.index}: ${reason}`.length) memo = memo.trimEnd() + "…";
+  const max = 200 - bytes(tail);
+  let memo = `Countersign ${decision.toUpperCase()} #${report.index}: ${reason}`;
+  if (bytes(memo) > max) {
+    while (bytes(memo) + bytes("…") > max) memo = [...memo].slice(0, -1).join("");
+    memo = memo.trimEnd() + "…";
+  }
   return memo + tail;
 }
 

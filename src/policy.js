@@ -128,8 +128,8 @@ export function evaluate(report, policy = DEFAULT_POLICY) {
   for (const r of fx.recipients || []) {
     if (r.paidBefore === undefined || r.usd === null || r.usd === undefined) continue;
     const lim = rules.newRecipientMaxUsd.value;
-    if (r.paidBefore > 0) add("newRecipientMaxUsd", "pass", `${r.label || short(r.owner)} was paid ${r.paidBefore} time${r.paidBefore > 1 ? "s" : ""} before`, [r.historyFact]);
-    else add("newRecipientMaxUsd", r.usd <= lim ? "pass" : "fail", `${r.label || short(r.owner)} has never been paid by this vault; ${fmtUsd(r.usd)} (limit for new payees ${fmtUsd(lim)})`, [r.historyFact]);
+    if (r.paidBefore > 0) add("newRecipientMaxUsd", "pass", `${r.label || shortLong(r.owner)} was paid ${r.paidBefore} time${r.paidBefore > 1 ? "s" : ""} before`, [r.historyFact]);
+    else add("newRecipientMaxUsd", r.usd <= lim ? "pass" : "fail", `${r.label || shortLong(r.owner)} has never been paid by this vault; ${fmtUsd(r.usd)} (limit for new payees ${fmtUsd(lim)})`, [r.historyFact]);
   }
 
   if (report.swap) {

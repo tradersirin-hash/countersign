@@ -1,4 +1,4 @@
-// What the proposer says the transaction does, read from the memo with plain rules (no model):
+// What the proposer says the transaction does, read from the memo with fixed, testable rules:
 // amounts with a token symbol ("2,000 USDC", "1.5 SOL", "$2,000"), and whether the memo openly announces
 // a change of control (an authority, a delegate, a member, the threshold, a program upgrade).
 

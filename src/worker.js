@@ -105,9 +105,11 @@ async function status(env) {
   const totals = await env.DB.prepare(
     "SELECT COUNT(*) AS reviews, SUM(vote = 'approve') AS approvals, SUM(vote = 'reject') AS rejections, SUM(decision = 'escalate') AS escalations FROM reviews WHERE network = 'devnet'",
   ).first();
+  const lastVote = await env.DB.prepare("SELECT runner FROM runs WHERE voted > 0 ORDER BY started_at DESC LIMIT 1").first();
   const cg = coingecko(env);
   return {
     agent: devnet.members?.countersign || null,
+    lastVoteRunner: lastVote?.runner || null,
     agentKeyConfigured: !!env.AGENT_DEVNET_SECRET,
     scenariosEnabled: !!env.PROPOSER_DEVNET_SECRET,
     network: "devnet",

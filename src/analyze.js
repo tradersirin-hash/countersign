@@ -198,6 +198,25 @@ export async function analyzeProposal({ network, rpc, cg, multisig, entry, confi
       a.infoError = e.message;
     }
   }
+  // tokens with a Coingecko coin page are valued at Coingecko's market price (all exchanges); the onchain
+  // pool price stays as a second reading and is used only for tokens without a coin page
+  const coinIds = [...new Set(Object.values(assets).map((a) => a.coinId).filter(Boolean))];
+  if (coinIds.length) {
+    try {
+      const sp = await cg.simplePrice(coinIds, ["usd"], "market price (all exchanges) of each token with a Coingecko coin page");
+      for (const a of Object.values(assets)) {
+        const usd = a.coinId ? sp.data?.[a.coinId]?.usd : undefined;
+        if (typeof usd !== "number") continue;
+        a.poolPriceUsd = a.priceUsd;
+        a.priceUsd = usd;
+        a.priceRef = sp.ref;
+        a.priceSource = "market";
+      }
+    } catch (e) {
+      report.marketPriceError = e.message;
+    }
+  }
+  for (const a of Object.values(assets)) if (a.priceUsd !== null && !a.priceSource) a.priceSource = "onchain";
 
   // ---- amounts in money ----
   const value = (asset, raw, decimals) => {
@@ -228,7 +247,7 @@ export async function analyzeProposal({ network, rpc, cg, multisig, entry, confi
     const a = assets[e.asset];
     e.fact = facts.add(`out:${e.asset}`, `Leaves the vault`, e.amount, `${fmtAmount(e.amount)} ${a.symbol || short(e.asset)}`, [simRef], { asset: e.asset });
     e.usdFact = facts.add(`outUsd:${e.asset}`, `Value of ${a.symbol || short(e.asset)} leaving`, e.usd, fmtUsd(e.usd), [simRef, a.priceRef], {
-      note: a.priceUsd !== null ? `${fmtAmount(e.amount)} × ${fmtUsd(a.priceUsd)} (Coingecko onchain price)` : "no Coingecko price for this token",
+      note: a.priceUsd !== null ? `${fmtAmount(e.amount)} × ${fmtUsd(a.priceUsd)} (Coingecko ${a.priceSource === "market" ? "market" : "onchain pool"} price)` : "no Coingecko price for this token",
     });
   }
   for (const e of effects.in) {
@@ -266,11 +285,13 @@ export async function analyzeProposal({ network, rpc, cg, multisig, entry, confi
       hist = { source: "error", window: "unavailable", payments: [], known: [], ref: null, scanned: 0, note: `history not read: ${e.message}` };
     }
     report.history = { source: hist.source, window: hist.window, scanned: hist.scanned, ref: hist.ref, knownPayees: hist.known.length };
+    // only payments made before this proposal was created count (an executed proposal is not its own history)
+    const before = (p) => !report.createdAt || !p.time || p.time < report.createdAt;
     for (const r of effects.recipients) {
-      const past = hist.payments.filter((p) => p.to === r.owner);
+      const past = hist.payments.filter((p) => p.to === r.owner && before(p));
       r.label = book[r.owner] || null;
       r.paidBefore = past.length;
-      r.historyFact = facts.add(`paid:${r.owner}`, `Earlier payments from this vault to ${r.label || short(r.owner)}`, past.length, `${past.length} in ${hist.window}`, [hist.ref], {
+      r.historyFact = facts.add(`paid:${r.owner}`, `Earlier payments from this vault to ${r.label || shortLong(r.owner)}`, past.length, `${past.length} in ${hist.window}`, [hist.ref], {
         note: hist.note,
         signatures: past.slice(0, 5).map((p) => p.signature),
       });

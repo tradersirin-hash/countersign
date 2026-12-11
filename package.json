@@ -5,13 +5,15 @@
   "type": "module",
   "description": "An independent second signer for Squads v4 multisigs: simulates every proposal, prices it with Coingecko data, and votes on chain by its own written policy.",
   "license": "MIT",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=22.5"
+  },
   "scripts": {
-    "test": "node --test test/",
+    "test": "node --no-warnings --test",
     "check": "node scripts/check.mjs",
-    "demo:offline": "node scripts/offline-demo.mjs",
+    "demo:offline": "node --no-warnings scripts/offline-demo.mjs",
     "setup:devnet": "node scripts/setup-devnet.mjs",
-    "agent:once": "node scripts/agent-once.mjs",
+    "agent": "node --no-warnings scripts/agent.mjs",
     "dev": "wrangler dev",
     "deploy": "wrangler deploy"
   },

@@ -41,7 +41,8 @@ function renderStatus() {
   const t = s.totals || {};
   el.innerHTML = `<span class="dot ${fresh ? "live" : "stale"}"></span>
     <span><b>Agent ${fresh ? "online" : "waiting"}</b> · ${last ? `last scan ${ago(last.started_at)}` : "no scan yet"} · scans every minute</span>
-    <span class="small">${t.reviews || 0} proposals reviewed · ${t.approvals || 0} yes · ${t.rejections || 0} no · ${t.escalations || 0} handed to signers</span>`;
+    <span class="small">${t.reviews || 0} proposals reviewed · ${t.approvals || 0} yes · ${t.rejections || 0} no · ${t.escalations || 0} handed to signers</span>
+    <span class="small">${s.agentKeyConfigured ? "Votes are signed by the cron with Countersign's devnet key." : `This deployment reviews but does not sign votes yet (no agent key set)${s.lastVoteRunner === "local" ? "; the votes below were cast with the same code from the local runner" : ""}.`}</span>`;
 
   const m = s.members || {};
   const perms = (on) => ["Initiate", "Vote", "Execute"].map((p) => `<span class="perm ${on.includes(p) ? "" : "off"}">${p}</span>`).join("");
@@ -132,6 +133,8 @@ function fill(r, text) {
   return esc(text).replace(/\{(f\d+)\}/g, (_, id) => factHtml(r, id));
 }
 
+const RUNNER = { "cloudflare-cron": "by the Cloudflare cron", local: "by the local runner" };
+
 function renderCard(r, { cluster, readOnly = false }) {
   const el = document.createElement("article");
   const d = DECISION[r.decision] || DECISION.escalate;
@@ -162,7 +165,7 @@ function renderCard(r, { cluster, readOnly = false }) {
       <span class="verdict-chip">${readOnly ? `Would be: ${d.chip}` : d.chip}</span>
       <span class="idx">Proposal #${r.index}</span>
       <span class="small">${esc(r.kind === "ConfigTransaction" ? "config change" : r.type || "")}</span>
-      <span class="small when">${r.generatedAt ? `reviewed ${ago(Date.parse(r.generatedAt))}` : ""}</span>
+      <span class="small when">${r.generatedAt ? `reviewed ${ago(Date.parse(r.generatedAt))}` : ""}${RUNNER[r.runner] ? ` · ${RUNNER[r.runner]}` : ""}</span>
     </div>
     ${r.memo ? `<p class="memo">Proposer wrote: <q>${esc(r.memo)}</q></p>` : `<p class="memo">No memo from the proposer.</p>`}
     <p class="headline">${fill(r, r.headline || "")}</p>

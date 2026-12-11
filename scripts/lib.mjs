@@ -9,7 +9,7 @@ import { buildSigned, generateKeypair, keypairFromSecret } from "../src/tx.js";
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 export const SECRETS = resolve(ROOT, ".secrets");
-export const DEVNET_URL = process.env.SOLANA_RPC_DEVNET_LOCAL || "https://api.devnet.solana.com";
+export const DEVNET_URL = process.env.SOLANA_RPC_DEVNET_LOCAL || "https://api.devnet.solana.com,https://solana-devnet.api.onfinality.io/public";
 
 export function devnetRpc() {
   return new Rpc(DEVNET_URL, { log: (m) => console.log(`  ${m}`) });

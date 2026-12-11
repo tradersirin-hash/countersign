@@ -26,26 +26,36 @@ export class RpcError extends Error {
 }
 
 export class Rpc {
-  constructor(urls, { fetchImpl = (...a) => fetch(...a), timeoutMs = 20000, log = null } = {}) {
+  constructor(urls, { fetchImpl = (...a) => fetch(...a), timeoutMs = 20000, log = null, retries = 2 } = {}) {
     this.urls = String(urls).split(",").map((u) => u.trim()).filter(Boolean);
     this.fetchImpl = fetchImpl;
     this.timeoutMs = timeoutMs;
     this.log = log;
+    this.retries = retries;
     this.calls = 0;
   }
 
   async call(method, params = []) {
-    const errors = [];
-    for (const url of this.urls) {
-      try {
-        return await this.once(url, method, params);
-      } catch (e) {
-        if (e instanceof RpcError) throw e;
-        errors.push(`${new URL(url).host}: ${e.message}`);
-        this.log?.(`rpc ${method} via ${new URL(url).host} failed: ${e.message}`);
+    for (let attempt = 0; ; attempt++) {
+      const errors = [];
+      let limited = 0;
+      for (const url of this.urls) {
+        try {
+          return await this.once(url, method, params);
+        } catch (e) {
+          if (e instanceof RpcError) throw e;
+          if (/429|rate|too many/i.test(e.message)) limited++;
+          errors.push(`${new URL(url).host}: ${e.message}`);
+          this.log?.(`rpc ${method} via ${new URL(url).host} failed: ${e.message}`);
+        }
       }
+      // every endpoint said "slow down": wait and go round once more
+      if (limited === this.urls.length && attempt < this.retries) {
+        await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
+        continue;
+      }
+      throw new Error(`Solana RPC ${method} failed on every endpoint (${errors.join("; ") || "none configured"})`);
     }
-    throw new Error(`Solana RPC ${method} failed on every endpoint (${errors.join("; ") || "none configured"})`);
   }
 
   async once(url, method, params) {
@@ -83,9 +93,9 @@ export class Rpc {
           body: JSON.stringify(calls.map(([method, params], id) => ({ jsonrpc: "2.0", id, method, params }))),
           signal: AbortSignal.timeout(this.timeoutMs),
         });
-        if (res.status === 429) throw new Error("HTTP 429");
         if (!res.ok) {
-          NO_BATCH.add(url);
+          // a refusal (paid-only, blocked) is remembered; rate limits and server errors are not
+          if ([401, 402, 403, 405, 413].includes(res.status)) NO_BATCH.add(url);
           throw new Error(`HTTP ${res.status}`);
         }
         const body = await res.json();
