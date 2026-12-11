@@ -9,7 +9,7 @@ import { PROGRAMS } from "./programs.js";
 import { v0MessageFromParts, wireTransaction } from "./tx.js";
 
 const ZERO_HASH = "11111111111111111111111111111111";
-const MAX_WATCH = 40;
+const MAX_WATCH = 10; // public endpoints cap the accounts returned by simulateTransaction
 
 export function parseTokenAccount(bytes) {
   if (!bytes || bytes.length < 165) return null;
@@ -134,14 +134,29 @@ export async function simulateVaultTransaction(rpc, { message, keys, vault }) {
   });
   const tx = wireTransaction(msgBytes, new Array(message.numSigners).fill(null));
 
-  const watch = [...new Set([vault, ...keys.all.filter((_, i) => keys.isWritable(i))])].slice(0, MAX_WATCH);
-  const pre = await rpc.multipleAccounts(watch);
+  // Read every writable account first, then watch the ones that can hold value for someone: the vault, token
+  // accounts (the vault's first), wallets, and accounts the transaction creates. Program state (pools, markets)
+  // is left out; its owners' balances show up in their token accounts.
+  const writable = [...new Set([vault, ...keys.all.filter((_, i) => keys.isWritable(i))])];
+  const preAll = await rpc.multipleAccounts(writable);
+  const rank = (addr, acc) => {
+    if (addr === vault) return 0;
+    if (!acc) return 2;
+    if (isTokenOwner(acc.owner)) return snapshot(acc).token?.owner === vault ? 1 : 3;
+    if (acc.owner === PROGRAMS.system) return 3;
+    return 9;
+  };
+  const ranked = writable.map((a, i) => ({ a, acc: preAll[i], r: rank(a, preAll[i]) })).filter((x) => x.r < 9);
+  ranked.sort((x, y) => x.r - y.r);
+  const chosen = ranked.slice(0, MAX_WATCH);
+  const watch = chosen.map((x) => x.a);
+  const pre = chosen.map((x) => x.acc);
   const sim = await rpc.call("simulateTransaction", [
     toBase64(tx),
     { encoding: "base64", sigVerify: false, replaceRecentBlockhash: true, commitment: "confirmed", accounts: { encoding: "base64", addresses: watch } },
   ]);
   const v = sim?.value || {};
-  const result = { ok: !v.err, err: v.err || null, logs: v.logs || [], unitsConsumed: v.unitsConsumed ?? null, watched: watch.length, sol: [], tokens: [], delegates: [], ownerChanges: [] };
+  const result = { ok: !v.err, err: v.err || null, logs: v.logs || [], unitsConsumed: v.unitsConsumed ?? null, watched: watch.length, writable: writable.length, sol: [], tokens: [], delegates: [], ownerChanges: [] };
   if (v.err || !v.accounts) return result;
 
   const fee = feeLamports(message, keys);

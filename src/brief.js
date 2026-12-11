@@ -1,7 +1,7 @@
 // Plain-words briefs from fixed templates. No model writes text: each sentence is a template filled with
 // facts, and every fact placeholder ("{f3}") links to the calls that produced it.
 
-import { fmtAmount, short } from "./format.js";
+import { fmtAmount, short, shortLong } from "./format.js";
 
 const VERDICT = {
   approve: "Countersign votes yes: every rule in the policy passes.",
@@ -10,7 +10,7 @@ const VERDICT = {
 };
 
 function name(report, r) {
-  return r.label || short(r.owner);
+  return r.label || shortLong(r.owner);
 }
 
 function sym(report, asset) {
@@ -23,10 +23,13 @@ export function headline(report) {
   if (report.unsupported) return `A ${report.unsupported} proposal that Countersign does not read yet.`;
   if (report.kind === "ConfigTransaction") return `Changes the multisig itself: ${fx.powers.map((p) => `{${p.fact}}`).join("; ")}.`;
   if (report.type === "payment") {
-    const parts = fx.out.map((e) => `{${e.fact}} ({${e.usdFact}})`).join(" and ");
+    const pay = fx.out.filter((e) => !e.rentOnly);
+    const rent = fx.out.filter((e) => e.rentOnly);
+    const parts = (pay.length ? pay : fx.out).map((e) => `{${e.fact}} ({${e.usdFact}})`).join(" and ");
     const to = [...new Set(fx.recipients.map((r) => name(report, r)))];
     const share = report.shareFact ? `, {${report.shareFact}} of the treasury` : "";
-    return `Sends ${parts} to ${to.join(", ") || "another account"}${share}.`;
+    const rentNote = pay.length && rent.length ? `, plus ${rent.map((e) => `{${e.fact}}`).join(" and ")} of rent to open a token account for the payee` : "";
+    return `Sends ${parts} to ${to.join(", ") || "another account"}${share}${rentNote}.`;
   }
   if (report.type === "swap") {
     return `Swaps ${fx.out.map((e) => `{${e.fact}} ({${e.usdFact}})`).join(" + ")} for ${fx.in.map((e) => `{${e.fact}} ({${e.usdFact}})`).join(" + ")}.`;
@@ -65,5 +68,5 @@ export function voteMemo({ decision, report, checks, url }) {
 
 export function amountLine(report) {
   const fx = report.effects || { out: [] };
-  return fx.out.map((e) => `${fmtAmount(e.amount)} ${sym(report, e.asset)}`).join(" + ");
+  return fx.out.filter((e) => !e.rentOnly).map((e) => `${fmtAmount(e.amount)} ${sym(report, e.asset)}`).join(" + ");
 }

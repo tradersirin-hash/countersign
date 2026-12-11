@@ -8,7 +8,7 @@ import { simulateVaultTransaction } from "./simulate.js";
 import { vaultPayments, walletHoldings } from "./history.js";
 import { parseAmounts, announcedPowers, POWER_KIND } from "./intent.js";
 import { looksAlike } from "./lookalike.js";
-import { fmtAmount, fmtMoney, fmtPct, fmtUsd, short, units } from "./format.js";
+import { fmtAmount, fmtMoney, fmtPct, fmtUsd, short, shortLong, units } from "./format.js";
 import { vaultPda, permissionNames } from "./squads.js";
 
 export const WSOL = "So11111111111111111111111111111111111111112";
@@ -277,7 +277,8 @@ export async function analyzeProposal({ network, rpc, cg, multisig, entry, confi
       const twin = [...new Set([...hist.known, ...Object.keys(book)])].find((k) => looksAlike(k, r.owner));
       if (twin) {
         r.lookalikeOf = twin;
-        r.lookalikeFact = facts.add(`lookalike:${r.owner}`, "Look-alike of a known payee", twin, `${short(r.owner)} looks like ${book[twin] || short(twin)} (${short(twin)}) but is a different address`, [hist.ref]);
+        r.lookalikeLabel = book[twin] || null;
+        r.lookalikeFact = facts.add(`lookalike:${r.owner}`, "Look-alike of a known payee", twin, `${shortLong(r.owner)} looks like ${book[twin] ? `${book[twin]} (${shortLong(twin)})` : shortLong(twin)}: same first and last 4 characters, a different address`, [hist.ref]);
       }
     }
   }
@@ -346,7 +347,9 @@ function effectsFromSimulation(sim, vault) {
   const rent = sim.tokens.filter((t) => t.created).reduce((n, t) => n + BigInt(t.rentLamports || 0), 0n);
   if (vaultSol) {
     const d = BigInt(vaultSol.delta);
-    if (d < 0n) out.push({ asset: SOL, raw: (-d).toString(), decimals: 9, rentLamports: rent.toString() });
+    // SOL that only pays rent for token accounts the transaction opens (for a payee, usually) is marked so the
+    // brief can say so instead of calling it a payment
+    if (d < 0n) out.push({ asset: SOL, raw: (-d).toString(), decimals: 9, rentLamports: rent.toString(), rentOnly: rent > 0n && -d <= rent });
     if (d > 0n) inn.push({ asset: SOL, raw: d.toString(), decimals: 9 });
   }
   for (const t of sim.tokens) {
@@ -506,8 +509,9 @@ async function claimChecks({ report, facts, cg, assets, effects }) {
       matched = total !== null ? { amount: total, usd: total, symbol: "USD" } : null;
     } else {
       const candidates = effects.out.filter((e) => (assets[e.asset]?.symbol || "").toUpperCase() === c.symbol);
+      const payments = effects.out.filter((e) => !e.rentOnly);
       if (candidates.length) matched = candidates[0];
-      else if (effects.out.length === 1) matched = effects.out[0];
+      else if (payments.length === 1) matched = payments[0];
     }
     const res = { claim: c, actualAmount: matched?.amount ?? null, asset: matched?.asset || null };
     if (matched && matched.amount !== null) {

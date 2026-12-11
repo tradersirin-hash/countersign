@@ -50,3 +50,8 @@ export function fmtBps(x) {
 export function short(address) {
   return address ? `${address.slice(0, 4)}…${address.slice(-4)}` : "";
 }
+
+/** Longer form for addresses that may imitate each other: look-alikes share their first and last 4 characters. */
+export function shortLong(address) {
+  return address ? `${address.slice(0, 8)}…${address.slice(-4)}` : "";
+}

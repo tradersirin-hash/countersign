@@ -9,7 +9,7 @@ const POWER_WORDS = {
   delegate: /\b(delegate|delegation|allowance|approve spending|spending approval)\b/i,
   authority: /\b(authority|authorities|owner(ship)?|set ?authority|transfer control)\b/i,
   upgrade: /\b(upgrade|deploy|program update|redeploy)\b/i,
-  member: /\b(add|remove|rotate|replace)\s+(a\s+)?(member|signer|owner)s?\b/i,
+  member: /\b(add|adds|adding|remove|removes|removing|rotate|replace)\b(?:\s+[\w-]+){0,3}?\s+(member|signer|owner)s?\b/i,
   threshold: /\b(threshold|quorum)\b/i,
   timeLock: /\btime ?lock\b/i,
   close: /\bclose\b/i,

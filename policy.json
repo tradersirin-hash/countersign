@@ -6,6 +6,10 @@
       "on": true,
       "action": "escalate"
     },
+    "dataAvailable": {
+      "on": true,
+      "action": "escalate"
+    },
     "knownTokensOnly": {
       "on": true,
       "action": "reject"

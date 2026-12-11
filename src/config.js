@@ -8,7 +8,8 @@ export function devnetConfig(devnet) {
   }
   const addressBook = {};
   if (devnet.vault) addressBook[devnet.vault] = "Treasury vault";
-  if (devnet.payees?.designStudio) addressBook[devnet.payees.designStudio] = "Design studio";
+  const names = { designStudio: "Design studio", hosting: "Hosting provider", contractor: "Contractor" };
+  for (const [k, label] of Object.entries(names)) if (devnet.payees?.[k]) addressBook[devnet.payees[k]] = label;
   if (devnet.members) {
     addressBook[devnet.members.proposer] = "Proposer";
     addressBook[devnet.members.signer] = "Signer";

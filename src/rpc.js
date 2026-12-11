@@ -9,6 +9,15 @@ export const RPC_DEFAULTS = {
   mainnet: "https://solana-rpc.publicnode.com,https://solana.api.onfinality.io/public,https://api.mainnet-beta.solana.com",
 };
 
+// Endpoints that refused a JSON-RPC batch (paid-only, blocked). Remembered for the life of the isolate.
+const NO_BATCH = new Set();
+
+// Node answers that say "this endpoint will not serve you", not "your request is wrong": try the next endpoint.
+function endpointRefusal(error) {
+  const msg = String(error?.message || "");
+  return [-32005, -32429, 429, -16401, -16402].includes(error?.code) || /rate|too many|overload|not available|anonymous|paid plan|upgrade|authenticat|unauthori[sz]ed|blocked/i.test(msg);
+}
+
 export class RpcError extends Error {
   constructor(method, error) {
     super(`Solana RPC ${method}: ${error?.message || JSON.stringify(error)}`);
@@ -26,17 +35,17 @@ export class Rpc {
   }
 
   async call(method, params = []) {
-    let last;
+    const errors = [];
     for (const url of this.urls) {
       try {
         return await this.once(url, method, params);
       } catch (e) {
         if (e instanceof RpcError) throw e;
-        last = e;
+        errors.push(`${new URL(url).host}: ${e.message}`);
         this.log?.(`rpc ${method} via ${new URL(url).host} failed: ${e.message}`);
       }
     }
-    throw last || new Error(`Solana RPC ${method}: no endpoint`);
+    throw new Error(`Solana RPC ${method} failed on every endpoint (${errors.join("; ") || "none configured"})`);
   }
 
   async once(url, method, params) {
@@ -50,10 +59,8 @@ export class Rpc {
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const body = await res.json();
     if (body.error) {
-      // rate limits and node-side overload are worth another endpoint
-      if ([-32005, -32429, 429].includes(body.error.code) || /rate|too many|overload/i.test(body.error.message || "")) {
-        throw new Error(body.error.message || "rate limited");
-      }
+      // rate limits, paid-only methods and node-side overload are worth another endpoint
+      if (endpointRefusal(body.error)) throw new Error(String(body.error.message || "refused").slice(0, 120));
       throw new RpcError(method, body.error);
     }
     return body.result;
@@ -61,12 +68,13 @@ export class Rpc {
 
   /**
    * JSON-RPC batch: several calls in one HTTP request (one Worker subrequest). Returns results in order;
-   * a call that failed on the node gives null.
+   * a call that failed gives null. Endpoints that refuse batches (some free tiers) are remembered and the
+   * calls then run one by one through call(), so the result is the same, only slower.
    */
   async batch(calls) {
     if (!calls.length) return [];
-    let last;
     for (const url of this.urls) {
+      if (NO_BATCH.has(url)) continue;
       try {
         this.calls++;
         const res = await this.fetchImpl(url, {
@@ -75,18 +83,30 @@ export class Rpc {
           body: JSON.stringify(calls.map(([method, params], id) => ({ jsonrpc: "2.0", id, method, params }))),
           signal: AbortSignal.timeout(this.timeoutMs),
         });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        if (res.status === 429) throw new Error("HTTP 429");
+        if (!res.ok) {
+          NO_BATCH.add(url);
+          throw new Error(`HTTP ${res.status}`);
+        }
         const body = await res.json();
-        if (!Array.isArray(body)) throw new Error(body?.error?.message || "batch not supported");
+        if (!Array.isArray(body)) {
+          NO_BATCH.add(url);
+          throw new Error(body?.error?.message || "batch not supported");
+        }
+        if (body.length && body.every((r) => r.error && endpointRefusal(r.error))) {
+          NO_BATCH.add(url);
+          throw new Error(String(body[0].error.message || "batch refused"));
+        }
         const out = new Array(calls.length).fill(null);
         for (const r of body) if (typeof r.id === "number" && !r.error) out[r.id] = r.result;
         return out;
       } catch (e) {
-        last = e;
         this.log?.(`rpc batch via ${new URL(url).host} failed: ${e.message}`);
       }
     }
-    throw last || new Error("Solana RPC batch: no endpoint");
+    const out = [];
+    for (const [method, params] of calls) out.push(await this.call(method, params).catch(() => null));
+    return out;
   }
 
   async accountInfo(address, { encoding = "base64", commitment = "confirmed" } = {}) {
@@ -96,8 +116,9 @@ export class Rpc {
 
   async multipleAccounts(addresses, { encoding = "base64", commitment = "confirmed" } = {}) {
     const out = [];
-    for (let i = 0; i < addresses.length; i += 100) {
-      const r = await this.call("getMultipleAccounts", [addresses.slice(i, i + 100), { encoding, commitment }]);
+    // some public endpoints accept at most 10 accounts per call
+    for (let i = 0; i < addresses.length; i += 10) {
+      const r = await this.call("getMultipleAccounts", [addresses.slice(i, i + 10), { encoding, commitment }]);
       out.push(...(r?.value || []));
     }
     return out;

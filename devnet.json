@@ -1,0 +1,42 @@
+{
+  "lookalikePayee": "EV7r2MiguUVqgh8wwr23mtLnuvQE5FmRkfcaFXa7M5nx",
+  "cluster": "devnet",
+  "squadsProgram": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+  "multisig": "BVWGxeGLt4r5m5KUmzcgPSZoMWVemNfnxLPx6bs7gB71",
+  "createKey": "HngKcXAmNuFZ3tjNnTZT4XdenzCVsnCQ2oyQKRQr4gvr",
+  "vault": "8ZvegB6jK5HW2uiv7UjRM8wTZ5NVSTs6pCnXvkp31y9s",
+  "threshold": 2,
+  "members": {
+    "proposer": "4t77CyF39Jr61tSTr9MVZnM4T5AA3aSSPsdVoW86yySq",
+    "signer": "3B9vF2yNfGpF8TTFApHUtBmoWFffQud63irTK59Uox7r",
+    "countersign": "GBXmWf3SkhLhp3bAq8A7GYdthMLyZpKGjzGLq7C9WSoL"
+  },
+  "tokens": {
+    "tusdc": {
+      "mint": "4bPNCPD5mfpSLi3daWQzyGxCaQTKSdz7gsEbctUsKe22",
+      "decimals": 6,
+      "symbol": "USDC",
+      "label": "devnet test token, priced as mainnet USDC",
+      "pricedAs": {
+        "coinId": "usd-coin",
+        "mainnetMint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
+      },
+      "vaultAccount": "36VR89FYruzQvrjgobNq7yfmydcHKbU8rrpjZgvkGU1U"
+    },
+    "lookalike": {
+      "mint": "9uQx63Scqf6hH2RLmTiFeNfws1p2NKXvvH8BEef3G6Fq",
+      "decimals": 6,
+      "label": "devnet test token that only calls itself USDC; no price mapping",
+      "vaultAccount": "GY3KP4GsRNkUMAUD7cwHMP1vftCXS3AwdXCoaRGiX9j5"
+    }
+  },
+  "payees": {
+    "designStudio": "EV7rNzDFHCA4eiYc1gF1L9aqdHMMRFBwKtthcBdYM5nx",
+    "hosting": "EmHCh9h2xEcCWDGj4tNVtMJAKWwTTbdcoMbnWv5hzJ1X",
+    "contractor": "95FDKFYXDFTvdJHPjwi8KuDvT6ygWkTLCU4q6CHGsXob",
+    "unknownDelegate": "2ivjtrCsx9VW93DgYzMQLmsGnFGNoCshKc1raHg9jwqj",
+    "newSigner": "FCpVqSZfm92QfwLDxZK7sxPnsFb8HrjnHWxR1Rgabmg6"
+  },
+  "multisigCreatedTx": "5ohBVpN7ZU1f3wU8g6JVyPcUwove9QaVxZVsUSE5ZcNQUT279u5rftPooWPvzzZsMK3aXDYzXya12s8rNpnNy5TY",
+  "updatedAt": "2026-12-10T23:54:12.112Z"
+}

@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Countersign · a second signer for Squads multisigs</title>
+  <meta name="description" content="Countersign reads every Squads proposal before you sign: it simulates the transaction, prices it with Coingecko data, says in plain words what will happen, and votes yes or no on chain by itself.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Countersign: it reads the transaction before anyone signs">
+  <meta property="og:description" content="Bybit's signers approved a $1.5B transaction they could not read. Countersign simulates every Squads proposal, prices it with Coingecko data, and votes on its own.">
+  <meta property="og:image" content="https://countersign.tradersirin.workers.dev/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:url" content="https://countersign.tradersirin.workers.dev/">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Countersign: it reads the transaction before anyone signs">
+  <meta name="twitter:description" content="An independent second signer for Squads multisigs. Simulates, prices with Coingecko data, votes on chain.">
+  <meta name="twitter:image" content="https://countersign.tradersirin.workers.dev/og.png">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="wrap top-row">
+      <a class="brand" href="/"><img src="/favicon.svg" alt="" width="28" height="28"><span>Countersign</span></a>
+      <nav>
+        <a href="#try">Try it</a>
+        <a href="#feed">Votes</a>
+        <a href="#mainnet">Check mainnet</a>
+        <a href="#policy">Policy</a>
+        <a id="repo-link" href="https://github.com/tradersirin-hash/countersign">Code</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero wrap">
+      <p class="kicker">Feb 2025: Bybit's signers approved a $1.5B transaction they could not read.</p>
+      <h1>A second signer that reads the transaction first.</h1>
+      <p class="lede">Countersign is a member of your Squads multisig with one permission: <b>Vote</b>. For every proposal it simulates the transaction, prices it with Coingecko data, tells the signers in plain words what will really happen, and votes yes or no on chain by itself, following a written policy. It cannot propose, execute or move funds.</p>
+      <div class="agent-status" id="agent-status" aria-live="polite">
+        <span class="dot"></span><span>Connecting to the agent…</span>
+      </div>
+    </section>
+
+    <section class="wrap treasury" id="treasury" hidden>
+      <h2>The demo treasury <span class="net">devnet</span></h2>
+      <div class="grid3" id="members"></div>
+      <p class="small" id="treasury-links"></p>
+      <p class="small note" id="alias-note"></p>
+    </section>
+
+    <section class="wrap" id="try">
+      <h2>Try it: create a real proposal</h2>
+      <p class="sub">Each button creates a real Squads proposal on devnet, signed by the proposer. Countersign is not told about it: its own loop finds it within a minute, reviews it and votes. No wallet or SOL needed.</p>
+      <div class="scenarios" id="scenarios"></div>
+      <div class="toast" id="toast" hidden></div>
+    </section>
+
+    <section class="wrap" id="feed">
+      <div class="feed-head">
+        <h2>What Countersign saw, and how it voted</h2>
+        <span class="small" id="feed-count"></span>
+      </div>
+      <div id="pending"></div>
+      <div id="cards" class="cards"><p class="empty">Loading reviews…</p></div>
+    </section>
+
+    <section class="wrap" id="mainnet">
+      <h2>Check a mainnet multisig <span class="net net-main">mainnet · read-only</span></h2>
+      <p class="sub">Paste any Squads v4 multisig address. Countersign reads its open proposals from mainnet, simulates them and shows how it would vote. Nothing is signed or sent.</p>
+      <form class="check" id="check-form">
+        <input id="check-input" name="multisig" placeholder="Squads v4 multisig address" autocomplete="off" spellcheck="false" aria-label="Multisig address">
+        <button type="submit">Read proposals</button>
+      </form>
+      <p class="small" id="sample-line"></p>
+      <div id="mainnet-out"></div>
+    </section>
+
+    <section class="wrap" id="policy">
+      <h2>The written policy</h2>
+      <p class="sub">Plain rules over sourced facts. A failed <b class="t-reject">reject</b> rule means a no vote; a failed <b class="t-escalate">hand to signers</b> rule means no vote and a note to the humans; Countersign votes yes only when every rule that applies passes. The team edits <code>policy.json</code>.</p>
+      <div id="policy-rules" class="rules"></div>
+    </section>
+
+    <section class="wrap how">
+      <h2>How it works</h2>
+      <ol class="steps">
+        <li><b>Watch.</b> A Cloudflare cron runs the agent every minute. It reads the multisig account and the newest proposal accounts straight from Solana.</li>
+        <li><b>Decode and simulate.</b> It decodes the vault transaction (System, SPL Token, Token-2022, upgrades, Squads config) and replays it with <code>simulateTransaction</code> as the vault, so it sees real balance and authority changes, not labels.</li>
+        <li><b>Price and check with Coingecko.</b> Onchain prices, token identity, liquidity and swap fairness; on mainnet, the vault's whole portfolio and payment history from Coingecko's Solana wallet endpoints.</li>
+        <li><b>Decide.</b> The written policy turns facts into approve, reject or hand to signers. Every sentence comes from a template; every number links to the call it came from.</li>
+        <li><b>Vote.</b> It sends <code>proposal_approve</code> or <code>proposal_reject</code> with its Vote-only key, with the reason in the memo. An escalation sends no vote.</li>
+      </ol>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <div class="wrap foot-row">
+      <span>Market data: <a href="https://www.coingecko.com/en/api" rel="noopener">Data by Coingecko API</a></span>
+      <span>Solana devnet for every write · mainnet read-only</span>
+      <span>Not financial advice.</span>
+    </div>
+  </footer>
+
+  <template id="card-tpl"></template>
+  <script src="/app.js" type="module"></script>
+</body>
+</html>

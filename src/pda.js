@@ -8,6 +8,7 @@ import { concat, utf8Encode } from "./bytes.js";
 const P = 2n ** 255n - 19n;
 // d = -121665 / 121666 mod p
 const D = mod(-121665n * modInverse(121666n, P), P);
+const HALF = (P - 1n) / 2n;
 
 function mod(a, m) {
   const r = a % m;
@@ -39,9 +40,32 @@ export function isOnCurve(bytes) {
   const u = mod(y2 - 1n, P);
   const v = mod(D * y2 + 1n, P);
   if (u === 0n) return true;
-  const x2 = (u * modInverse(v, P)) % P;
-  // Euler's criterion: x2 is a square mod p exactly when x2^((p-1)/2) == 1
-  return modPow(x2, (P - 1n) / 2n, P) === 1n;
+  // x^2 = u/v has a solution exactly when u/v is a square mod p, and Legendre(u/v) = Legendre(u*v).
+  // The Jacobi symbol computes it with a gcd-like loop, many times faster than Euler's criterion.
+  return jacobi((u * v) % P, P) === 1;
+}
+
+/** Jacobi symbol (a/n) for odd n > 0; equals the Legendre symbol when n is prime. */
+export function jacobi(a, n) {
+  let x = mod(a, n);
+  let y = n;
+  let t = 1;
+  while (x !== 0n) {
+    while ((x & 1n) === 0n) {
+      x >>= 1n;
+      const r = y & 7n;
+      if (r === 3n || r === 5n) t = -t;
+    }
+    [x, y] = [y, x];
+    if ((x & 3n) === 3n && (y & 3n) === 3n) t = -t;
+    x %= y;
+  }
+  return y === 1n ? t : 0;
+}
+
+/** Euler's criterion, kept for the tests that check jacobi() against it. */
+export function eulerIsSquare(a) {
+  return modPow(mod(a, P), HALF, P) === 1n;
 }
 
 export async function sha256(bytes) {

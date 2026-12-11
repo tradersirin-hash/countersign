@@ -2,7 +2,7 @@
 // A failed "reject" rule means Countersign votes no; a failed "escalate" rule means it does not vote and
 // asks the humans; only when every applicable rule passes does it vote yes.
 
-import { fmtAmount, fmtBps, fmtPct, fmtUsd, short } from "./format.js";
+import { fmtAmount, fmtBps, fmtPct, fmtUsd, short, shortLong } from "./format.js";
 
 export const DEFAULT_POLICY = {
   name: "Default treasury policy",
@@ -69,6 +69,11 @@ export function evaluate(report, policy = DEFAULT_POLICY) {
     if (unchecked.length) add("dataAvailable", "fail", `${unchecked.map((a) => a.symbol || short(a.asset)).join(", ")} could not be checked: Coingecko data unavailable, so no vote`, moved.map((a) => a.identityFact));
     const unpriced = moved.filter((a) => a.known === true && (a.priceUsd === null || a.priceUsd === undefined));
     if (unpriced.length) add("dataAvailable", "fail", `no Coingecko price for ${unpriced.map((a) => a.symbol || short(a.asset)).join(", ")}, so the value cannot be checked`, unpriced.map((a) => a.identityFact));
+    for (const c of report.claimResults || []) {
+      if (c.genuine === false) add("namedTokenIsGenuine", "fail", `memo says ${c.claim.symbol}, but the token is not the ${c.claim.symbol} Coingecko lists on Solana`, [c.genuineFact]);
+      else if (c.genuine === true) add("namedTokenIsGenuine", "pass", `${c.claim.symbol} is the token Coingecko lists`, [c.genuineFact]);
+    }
+
     if (moved.length) {
       add(
         "knownTokensOnly",
@@ -76,11 +81,6 @@ export function evaluate(report, policy = DEFAULT_POLICY) {
         unknown.length ? `${unknown.map((a) => short(a.asset)).join(", ")} ${unknown.length > 1 ? "are" : "is"} not a token Coingecko knows: no price, no pools` : `${moved.map((a) => a.symbol || short(a.asset)).join(", ")} known to Coingecko`,
         moved.map((a) => a.identityFact),
       );
-    }
-
-    for (const c of report.claimResults || []) {
-      if (c.genuine === false) add("namedTokenIsGenuine", "fail", `memo says ${c.claim.symbol}, but the token is not the ${c.claim.symbol} Coingecko lists on Solana`, [c.genuineFact]);
-      else if (c.genuine === true) add("namedTokenIsGenuine", "pass", `${c.claim.symbol} is the token Coingecko lists`, [c.genuineFact]);
     }
 
     const tol = rules.memoMatchesEffect.tolerance ?? 0.02;
@@ -112,7 +112,7 @@ export function evaluate(report, policy = DEFAULT_POLICY) {
 
   // payments
   for (const r of fx.recipients || []) {
-    if (r.lookalikeOf) add("lookalikeRecipient", "fail", `payee ${short(r.owner)} imitates ${short(r.lookalikeOf)}, an address this vault knows`, [r.lookalikeFact]);
+    if (r.lookalikeOf) add("lookalikeRecipient", "fail", `payee ${shortLong(r.owner)} imitates ${r.lookalikeLabel ? `${r.lookalikeLabel} (${shortLong(r.lookalikeOf)})` : shortLong(r.lookalikeOf)}, an address this vault knows`, [r.lookalikeFact]);
   }
   if ((fx.recipients || []).length && !(fx.recipients || []).some((r) => r.lookalikeOf)) add("lookalikeRecipient", "pass", "no payee imitates a known address", (fx.recipients || []).map((r) => r.historyFact));
 
