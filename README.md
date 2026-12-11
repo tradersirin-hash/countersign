@@ -12,7 +12,7 @@ Countersign joins a Squads v4 multisig as a member with one permission: **Vote**
 
 | You are asking | Where to see the answer |
 |---|---|
-| **Does it act reliably on its own?** | A Cloudflare cron runs the agent every minute. It finds new proposals in the demo treasury, reviews each one and votes with its own key. Nobody tells it a proposal exists. The policy is a JSON file ([policy.json](policy.json)), the decision is a pure function of the facts, and `npm test` replays real proposals offline to the same decisions. When Coingecko data or a simulation is missing, Countersign never votes no on a guess: it hands the proposal to the humans. |
+| **Does it act reliably on its own?** | The agent loop ([src/loop.js](src/loop.js)) runs every minute as a Cloudflare cron, and the same code runs locally with `npm run agent -- --loop`. It finds new proposals in the demo treasury, reviews each one and votes with its own key; nobody tells it a proposal exists. Each card says which runner reviewed it, and every vote is a devnet transaction you can open. The policy is a JSON file ([policy.json](policy.json)), the decision is a pure function of the facts, and `npm test` replays real proposals offline to the same decisions. When Coingecko data or a simulation is missing, Countersign never votes no on a guess: it hands the proposal to the humans. |
 | **Are its answers grounded in data?** | Every number in a brief is a row in a fact table, and every row names the call that produced it (`cg3` = a Coingecko call, `sol4` = a Solana read). Click a source chip on any card, or **Show the API**, to see the endpoint, its parameters and why it was called. The sentences are fixed templates; nothing in them is free-form. |
 | **Is Coingecko data doing the work?** | Coingecko answers decide the vote: whether a token is real, whether the token named in the memo is the one Coingecko lists, what the transfer is worth, what share of the treasury it is, how a swap compares with market value, and how deep the token's liquidity is. See [How Coingecko API is used](#how-coingecko-api-is-used). |
 | **Is Solana used for real?** | Squads v4 accounts are decoded and the vote instructions are built by hand from the program's IDL (no SDK). Each proposal is simulated with `simulateTransaction`. Votes are real Squads `proposal_approve` / `proposal_reject` transactions with the reason in a memo. Any mainnet multisig can be checked read-only. |
@@ -126,7 +126,7 @@ The Solana Foundation's public endpoints refuse Cloudflare Workers and other fre
 
 ## How it differs
 
-- **From treasury agents that write proposals** (and from the Builder Kit's Squads treasury recipe): Countersign never writes a proposal. It reads someone else's and votes on it, with a key that cannot do anything else.
+- **From treasury agents that write proposals** (such as the track's "treasury agent for Squads multisigs" idea): Countersign never writes a proposal. It reads someone else's and votes on it, with a key that cannot do anything else.
 - **From transaction previews and simulators**: those show balance changes to the person signing. Countersign adds market context from Coingecko, compares the memo with the effect, checks payees and tokens against history and Coingecko's listings, and casts an independent vote that every other signer can see on chain.
 
 ## Known limitations
