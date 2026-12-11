@@ -24,7 +24,9 @@ const fail = (message, status = 400, extra = {}) => json({ error: message, ...ex
 const today = () => new Date().toISOString().slice(0, 10);
 
 function rpcFor(env, network) {
-  return new Rpc(network === "mainnet" ? env.SOLANA_RPC_MAINNET || RPC_DEFAULTS.mainnet : env.SOLANA_RPC_DEVNET || RPC_DEFAULTS.devnet);
+  // a configured endpoint (secret) goes first; the keyless defaults stay behind it as fallbacks
+  const own = network === "mainnet" ? env.SOLANA_RPC_MAINNET : env.SOLANA_RPC_DEVNET;
+  return new Rpc([own, RPC_DEFAULTS[network]].filter(Boolean).join(","), { retries: 1 });
 }
 
 function coingecko(env) {
@@ -79,7 +81,7 @@ async function runCron(env, log) {
 async function rpcHealth(env) {
   const out = {};
   for (const network of ["devnet", "mainnet"]) {
-    const list = (network === "mainnet" ? env.SOLANA_RPC_MAINNET || RPC_DEFAULTS.mainnet : env.SOLANA_RPC_DEVNET || RPC_DEFAULTS.devnet).split(",");
+    const list = rpcFor(env, network).urls;
     out[network] = [];
     for (const u of list) {
       const row = { host: new URL(u).host };
@@ -258,6 +260,9 @@ export default {
       if (request.method === "POST" && parts[1] === "watch") return await registerMultisig(env, request);
       return fail("not found", 404);
     } catch (e) {
+      if (/Solana RPC/.test(e.message) && /429|rate|too many/i.test(e.message)) {
+        return fail("The Solana RPC endpoint is rate-limiting this demo right now. Try again in a minute.", 503, { detail: e.message.slice(0, 300) });
+      }
       return fail(`internal error: ${e.message}`.slice(0, 300), 500);
     }
   },

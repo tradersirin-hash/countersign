@@ -66,7 +66,8 @@ export async function runAgent({ db, rpc, makeCg, agent, devnet, config, policy,
           await db.prepare("UPDATE reviews SET status = ? WHERE network = 'devnet' AND multisig = ? AND idx = ?").bind(st, address, e.index).run();
         }
       }
-      // oldest first among the active ones not handled yet
+      // oldest first among the active ones not handled yet (a review that led to a vote is never replaced: the
+      // upsert below keeps it even if another runner reviewed the same proposal at the same time)
       const todo = entries
         .filter((e) => e.proposal?.status === "Active")
         .filter((e) => {
@@ -108,7 +109,8 @@ export async function runAgent({ db, rpc, makeCg, agent, devnet, config, policy,
                vote = COALESCE(excluded.vote, reviews.vote), vote_sig = COALESCE(excluded.vote_sig, reviews.vote_sig),
                vote_at = COALESCE(excluded.vote_at, reviews.vote_at), vote_error = excluded.vote_error,
                vote_attempts = reviews.vote_attempts + 1, scenario = COALESCE(reviews.scenario, excluded.scenario),
-               created_sig = COALESCE(reviews.created_sig, excluded.created_sig)`,
+               created_sig = COALESCE(reviews.created_sig, excluded.created_sig)
+             WHERE reviews.vote_sig IS NULL`,
           )
           .bind(
             address,

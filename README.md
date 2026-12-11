@@ -2,7 +2,7 @@
 
 **Bybit's signers approved a $1.5B transaction they could not read. Countersign is a second signer for Squads multisigs that reads every proposal first: it simulates it, prices it with Coingecko data, tells the humans in plain words what will really happen, and votes yes or no on chain by itself, following a written policy.**
 
-[Live app](https://countersign.tradersirin.workers.dev) · [3-minute video](VIDEO_URL) · [Demo treasury on devnet](https://explorer.solana.com/address/MULTISIG?cluster=devnet) · [A "no" vote on chain](https://explorer.solana.com/tx/REJECT_TX?cluster=devnet) · [A "yes" vote on chain](https://explorer.solana.com/tx/APPROVE_TX?cluster=devnet)
+[Live app](https://countersign.tradersirin.workers.dev) · [3-minute video](VIDEO_URL) · [Demo treasury on devnet](https://explorer.solana.com/address/5L9LV7tmTBg3ndCi2o4aReoNiZeNBgHxjQ9BeHo3381H?cluster=devnet) · [A "no" vote on chain](https://explorer.solana.com/tx/4oiBSNBgGTGcWiWHfgvhmtT2SPAxCWPwdfGvgAUFQQf6Pg32322Cst3Nukdt4639XBozeGh6vjiDoj58T3XW2k4N?cluster=devnet) · [A "yes" vote on chain](https://explorer.solana.com/tx/47ZJAiCiTiCg87XVxQtWRwsPpQzA8gjiukU4pimyVqECt5hm6i51w6zxe77AUsYCFsTba4S69drU8uTpzAG9NcAo?cluster=devnet)
 
 Countersign joins a Squads v4 multisig as a member with one permission: **Vote**. It cannot propose, execute or move funds. It can only say yes, say no, or hand the decision to the humans, and it writes its reason into the vote.
 
@@ -37,6 +37,17 @@ What the demo treasury's proposals look like after review (from `npm run demo:of
 | Pay design invoice: 2,000 USDC to Design studio | Pays *EV7r2Mig…M5nx, which imitates Design studio (EV7rNzDF…M5nx)*: same first and last 4 characters | **no** |
 | Pay contractor: 5,000 USDC | Sends 5,000 of a token that *is not the USDC Coingecko lists on Solana* | **no** |
 | Add a new member as signer | Adds a member with Vote and Execute: *a change of control, a human decision* | hands to signers |
+
+## Screenshots
+
+| | |
+|---|---|
+| ![The live page: the agent's status, the demo treasury and its three members](docs/home.png) | ![A look-alike payee: same first and last 4 characters as a known payee, a different address](docs/card-lookalike.png) |
+| The live page: the agent loop's status, the demo treasury, and Countersign's single permission. | A look-alike payee: the address starts and ends like the design studio's. Countersign votes no. |
+
+![Show the API: the fact table, every Coingecko call with its parameters and reason, and every Solana read](docs/show-api.png)
+
+**Show the API** on a card: every number in the brief is a fact, every fact names its sources, and every source is a Coingecko call or a Solana read with its parameters and the reason it was made.
 
 ## How Coingecko API is used
 
@@ -93,13 +104,14 @@ npm run agent                     # Countersign reviews and votes (add --loop to
 npx wrangler d1 create countersign          # put the id in wrangler.toml
 npx wrangler d1 execute countersign --remote --file=schema.sql
 npx wrangler secret put COINGECKO_API_KEY
-npx wrangler secret put SOLANA_RPC_DEVNET    # a devnet RPC that accepts Cloudflare Workers traffic
+npx wrangler secret put SOLANA_RPC_DEVNET    # RPC URLs that accept Cloudflare Workers traffic
+npx wrangler secret put SOLANA_RPC_MAINNET
 npx wrangler secret put AGENT_DEVNET_SECRET  # contents of .secrets/agent.json
 npx wrangler secret put PROPOSER_DEVNET_SECRET
 npx wrangler deploy
 ```
 
-The Solana Foundation's public endpoints refuse Cloudflare Workers, so the Worker needs its own devnet RPC URL. The free Workers plan allows one review per cron run; the cron runs every minute.
+The Solana Foundation's public endpoints refuse Cloudflare Workers and other free endpoints rate-limit them, so the Worker needs its own RPC URLs (a free plan from an RPC provider is enough). The free Workers plan allows one review per cron run; the cron runs every minute.
 
 ## The policy
 
@@ -127,7 +139,7 @@ The Solana Foundation's public endpoints refuse Cloudflare Workers, so the Worke
 
 ## Credits
 
-Built for the Coingecko "Long Tail: AI Agents" track. The Solana RPC, base58 and Coingecko client code was adapted from our earlier entries; all product code (the Squads reader, simulation, evidence, policy, briefs, agent loop, Worker and page) was written from 11 Dec 2026.
+Built for the Coingecko Long Tail hackathon (agents track). The Solana RPC, base58 and Coingecko client code was adapted from our earlier entries; all product code (the Squads reader, simulation, evidence, policy, briefs, agent loop, Worker and page) was written from 11 Dec 2026.
 
 Market and onchain token data: [Data by Coingecko API](https://www.coingecko.com/en/api). Multisig: [Squads v4](https://squads.so).
 
