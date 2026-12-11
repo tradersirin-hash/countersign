@@ -2,7 +2,7 @@
 
 **Bybit's signers approved a $1.5B transaction they could not read. Countersign is a second signer for Squads multisigs that reads every proposal first: it simulates it, prices it with Coingecko data, tells the humans in plain words what will really happen, and votes yes or no on chain by itself, following a written policy.**
 
-[Live app](https://countersign.tradersirin.workers.dev) · [3-minute video](VIDEO_URL) · [Demo treasury on devnet](https://explorer.solana.com/address/5L9LV7tmTBg3ndCi2o4aReoNiZeNBgHxjQ9BeHo3381H?cluster=devnet) · [A "no" vote on chain](https://explorer.solana.com/tx/4oiBSNBgGTGcWiWHfgvhmtT2SPAxCWPwdfGvgAUFQQf6Pg32322Cst3Nukdt4639XBozeGh6vjiDoj58T3XW2k4N?cluster=devnet) · [A "yes" vote on chain](https://explorer.solana.com/tx/47ZJAiCiTiCg87XVxQtWRwsPpQzA8gjiukU4pimyVqECt5hm6i51w6zxe77AUsYCFsTba4S69drU8uTpzAG9NcAo?cluster=devnet)
+[Live app](https://countersign.tradersirin.workers.dev) · [3-minute video](VIDEO_URL) · [Demo treasury on devnet](https://explorer.solana.com/address/5L9LV7tmTBg3ndCi2o4aReoNiZeNBgHxjQ9BeHo3381H?cluster=devnet) · [A "no" vote on chain](https://explorer.solana.com/tx/4oiBSNBgGTGcWiWHfgvhmtT2SPAxCWPwdfGvgAUFQQf6Pg32322Cst3Nukdt4639XBozeGh6vjiDoj58T3XW2k4N?cluster=devnet) · [A "yes" vote cast by the cron](https://explorer.solana.com/tx/2tGuivefC5rnpPmjYHCDv5v5iTGfVGF6Fg27QzkMPBtSyXTy1WFj8froHnMqo4VPFc2uLLknAkqFbwgj62z1DLcg?cluster=devnet)
 
 Countersign joins a Squads v4 multisig as a member with one permission: **Vote**. It cannot propose, execute or move funds. It can only say yes, say no, or hand the decision to the humans, and it writes its reason into the vote.
 
