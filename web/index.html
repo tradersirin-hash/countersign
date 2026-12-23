@@ -51,10 +51,20 @@
     </section>
 
     <section class="wrap" id="try">
-      <h2>Try it: create a real proposal</h2>
-      <p class="sub">Each button creates a real Squads proposal on devnet, signed by the proposer. Countersign is not told about it: its own loop finds it within ten minutes, reviews it and votes. No wallet or SOL needed.</p>
+      <h2>Try it: would you sign this?</h2>
+      <p class="sub">Pick a proposal to open the review Countersign already made of it on devnet: what the transaction really does, every check, and the vote. Then create a new one and watch it vote.</p>
       <div class="scenarios" id="scenarios"></div>
-      <div class="toast" id="toast" hidden></div>
+      <div class="example" id="example" hidden>
+        <p class="example-head" id="example-head" aria-live="polite"></p>
+        <div id="example-card"></div>
+        <div class="live-box">
+          <div>
+            <b>Next: run it live.</b> This creates a real Squads proposal on devnet, signed by the proposer. Countersign is not told: its own loop scans every 10 minutes, finds it and votes. No wallet or SOL needed.
+            <div class="live-status" id="live-status" aria-live="polite"></div>
+          </div>
+          <button type="button" class="btn" id="live-run"></button>
+        </div>
+      </div>
     </section>
 
     <section class="wrap" id="feed">

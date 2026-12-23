@@ -16,7 +16,7 @@ Countersign joins a Squads v4 multisig as a member with one permission: **Vote**
 | **Are its answers grounded in data?** | Every number in a brief is a row in a fact table, and every row names the call that produced it (`cg3` = a Coingecko call, `sol4` = a Solana read). Click a source chip on any card, or **Show the API**, to see the endpoint, its parameters and why it was called. The sentences are fixed templates; nothing in them is free-form. |
 | **Is Coingecko data doing the work?** | Coingecko answers decide the vote: whether a token is real, whether the token named in the memo is the one Coingecko lists, what the transfer is worth, what share of the treasury it is, how a swap compares with market value, and how deep the token's liquidity is. See [How Coingecko API is used](#how-coingecko-api-is-used). |
 | **Is Solana used for real?** | Squads v4 accounts are decoded and the vote instructions are built by hand from the program's IDL (no SDK). Each proposal is simulated with `simulateTransaction`. Votes are real Squads `proposal_approve` / `proposal_reject` transactions with the reason in a memo. Any mainnet multisig can be checked read-only. |
-| **Can I run it from the README?** | `npm ci --ignore-scripts && npm run demo:offline` needs no keys and no network. `npm test` runs the suite. The [live app](https://countersign.tradersirin.workers.dev) needs no wallet: the scenario buttons create real proposals on devnet. |
+| **Can I run it from the README?** | `npm ci --ignore-scripts && npm run demo:offline` needs no keys and no network. `npm test` runs the suite. The [live app](https://countersign.tradersirin.workers.dev) needs no wallet: each example opens its recorded review at once ([web/recorded.json](web/recorded.json), saved from the live agent), and the next button creates a real proposal of the same kind on devnet for the cron to find. |
 | **Who would use it next week?** | The signers of a Squads treasury (a startup, a DAO, a grants program), at the moment before they sign their next proposal. |
 
 ## What it does
@@ -137,7 +137,7 @@ Requests to the configured endpoints are counted in D1 (`rpc_daily`) against `RP
 - Payee history covers the vault's recent transactions (Solana RPC) or the last 30 days of SPL transfers (Coingecko wallet data); native SOL transfers come from RPC only.
 - Proposals that move more than ten accounts are simulated with the ten accounts that can hold value for someone (the vault and token accounts first), to stay inside public RPC limits.
 - Batch proposals and spending-limit transactions are shown but not judged; they go to the humans.
-- The hosted demo shares one devnet treasury; the scenario buttons are rate-limited.
+- The hosted demo shares one devnet treasury; creating live proposals is rate-limited.
 
 ## Credits
 

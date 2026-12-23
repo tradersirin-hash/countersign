@@ -1,5 +1,6 @@
-// Countersign web page: agent status, scenario buttons, the review feed and the mainnet checker.
-// Everything shown comes from the Worker API; memos and addresses from chain are escaped before display.
+// Countersign web page: agent status, the examples, the review feed and the mainnet checker.
+// Everything shown comes from the Worker API, or from reviews it made earlier (recorded.json, see
+// scripts/record-examples.mjs); memos and addresses from chain are escaped before display.
 
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -13,7 +14,13 @@ const DECISION = {
 const SAMPLE = null; // set when a public, organisation-owned mainnet multisig is chosen
 
 let STATUS = null;
-let SCEN = {};
+let EXAMPLES = {}; // scenario -> { title, blurb, report }
+let picked = null; // the example that is open
+let LIVE = null; // the proposal this visitor created
+let liveHtml = "";
+let statusError = false;
+let skew = 0; // server clock minus this browser's clock
+const now = () => Date.now() + skew;
 let pollTimer = null;
 
 async function api(path, opts) {
@@ -24,7 +31,7 @@ async function api(path, opts) {
 }
 
 function ago(ms) {
-  const s = Math.max(0, Math.round((Date.now() - ms) / 1000));
+  const s = Math.max(0, Math.round((now() - ms) / 1000));
   if (s < 60) return `${s} s ago`;
   if (s < 3600) return `${Math.round(s / 60)} min ago`;
   if (s < 86400) return `${Math.round(s / 3600)} h ago`;
@@ -38,7 +45,7 @@ function renderStatus() {
   const el = $("#agent-status");
   const last = s.lastRun;
   const every = s.scanEveryMinutes || 10;
-  const fresh = last && Date.now() - last.started_at < (every * 2 + 1) * 60e3;
+  const fresh = last && now() - last.started_at < (every * 2 + 1) * 60e3;
   const t = s.totals || {};
   el.innerHTML = `<span class="dot ${fresh ? "live" : "stale"}"></span>
     <span><b>Agent ${fresh ? "online" : "waiting"}</b> · ${last ? `last scan ${ago(last.started_at)}` : "no scan yet"} · scans every ${every === 1 ? "minute" : `${every} minutes`}</span>
@@ -60,37 +67,99 @@ function renderStatus() {
   $("#treasury").hidden = false;
 }
 
-// ---------- scenarios ----------
+// ---------- examples: a recorded review first, a live run second ----------
 
-function renderScenarios() {
-  const enabled = STATUS?.scenariosEnabled;
-  $("#scenarios").innerHTML = Object.entries(SCEN)
-    .map(([k, s]) => `<button class="scenario" data-s="${k}" ${enabled ? "" : "disabled"}><b>${esc(s.title)}</b><span>${esc(s.blurb)}</span></button>`)
-    .join("");
-  if (!enabled) toast("Scenario buttons are switched off on this deployment; the feed below still shows earlier votes.", true);
-  document.querySelectorAll(".scenario").forEach((b) =>
-    b.addEventListener("click", async () => {
-      document.querySelectorAll(".scenario").forEach((x) => (x.disabled = true));
-      toast(`Creating "${SCEN[b.dataset.s].title}" on devnet…`);
-      try {
-        const r = await api(`scenario/${b.dataset.s}`, { method: "POST" });
-        toast(`Proposal #${r.index} created (<a href="${explorer("tx", r.signature, "devnet")}" target="_blank" rel="noopener">transaction</a>). The proposer wrote: <q>${esc(r.memo)}</q>. Countersign has not been told; watch for its vote below.`);
-        await refreshFeed();
-        location.hash = "#feed";
-      } catch (e) {
-        toast(esc(e.message), true);
-      } finally {
-        setTimeout(() => document.querySelectorAll(".scenario").forEach((x) => (x.disabled = !enabled)), 4000);
-      }
-    }),
-  );
+const scanMs = () => (STATUS?.scanEveryMinutes || 10) * 60e3;
+const utc = (ms, date = false) => `${date ? `${new Date(ms).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}, ` : ""}${new Date(ms).toISOString().slice(11, 16)} UTC`;
+const wait = (ms) => (ms < 90e3 ? `${Math.max(1, Math.round(ms / 1000))} s` : `${Math.round(ms / 60e3)} min`);
+
+/** Start of the scan that should reach a proposal made at `created` with `ahead` others before it (one review per scan). */
+function scanAt(created = now(), ahead = 0) {
+  const last = Math.floor(now() / scanMs()) * scanMs();
+  const running = created < last && now() - last < 90e3; // a scan takes a few seconds: give it time to report
+  return last + (ahead + (running ? 0 : 1)) * scanMs();
 }
 
-function toast(html, err = false) {
-  const t = $("#toast");
-  t.innerHTML = html;
-  t.className = `toast${err ? " err" : ""}`;
-  t.hidden = false;
+async function loadExamples(ready) {
+  const res = await fetch("/recorded.json");
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const { examples } = await res.json();
+  await ready;
+  EXAMPLES = Object.fromEntries(examples.map((e) => [e.scenario, e]));
+  $("#scenarios").innerHTML = examples
+    .map((e) => `<button class="scenario" data-s="${esc(e.scenario)}" aria-pressed="false" aria-controls="example"><b>${esc(e.title)}</b><span>${esc(e.blurb)}</span></button>`)
+    .join("");
+  document.querySelectorAll(".scenario").forEach((b) => b.addEventListener("click", () => openExample(b.dataset.s)));
+}
+
+function openExample(name) {
+  const r = EXAMPLES[name].report;
+  document.querySelectorAll(".scenario").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.s === name)));
+  picked = name;
+  const outcome = r.vote?.signature ? `voted ${r.vote.vote === "approve" ? "yes" : "no"} on chain` : "handed to the signers, no vote";
+  $("#example-head").innerHTML = `<b class="rec">Recorded review</b> <span>Proposal #${r.index} on devnet, reviewed ${utc(Date.parse(r.generatedAt), true)}: ${outcome}.</span>`;
+  const card = renderCard(r, { cluster: "devnet" });
+  card.removeAttribute("id"); // the feed below may hold the same proposal
+  $("#example-card").replaceChildren(card);
+  $("#example").hidden = false;
+  renderLive();
+  showExample();
+}
+
+function showExample() {
+  const box = $("#example");
+  box.scrollIntoView({ block: box.offsetHeight > innerHeight - 80 ? "start" : "nearest" }); // phones: start at the label
+}
+
+/** The second step: a new proposal of the same kind, and where it stands. */
+function renderLive() {
+  if (!picked) return;
+  const el = $("#live-status");
+  const btn = $("#live-run");
+  const busy = LIVE && !LIVE.review && !LIVE.error;
+  btn.hidden = !!busy;
+  btn.disabled = !STATUS?.scenariosEnabled;
+  btn.textContent = `Create "${EXAMPLES[picked].title}" on devnet`;
+  const tx = LIVE?.signature ? `<a href="${explorer("tx", LIVE.signature, "devnet")}" target="_blank" rel="noopener">transaction ↗</a>` : "";
+  let html;
+  if (LIVE?.error) html = `<span class="err">${esc(LIVE.error)}</span>`;
+  else if (busy && !LIVE.index) html = `<span class="spinner"></span> Creating "${esc(EXAMPLES[LIVE.scenario].title)}" on devnet…`;
+  else if (busy) {
+    const at = scanAt(LIVE.at, LIVE.ahead);
+    const what = LIVE.scenario === picked ? "" : ` (${esc(EXAMPLES[LIVE.scenario].title)})`;
+    html = `<span class="spinner"></span> <span><b>Proposal #${LIVE.index}</b>${what} created at ${utc(LIVE.at)}, ${tx}. ${at > now() ? `The scan at ${utc(at)} should find it: <b>about ${wait(at - now())} left</b>${LIVE.ahead ? ` (${LIVE.ahead} ahead of it, one review per scan)` : ""}` : "<b>The scan is running now</b>"}.</span>`;
+  } else if (LIVE) {
+    const v = LIVE.review;
+    html = `<span><b>Proposal #${LIVE.index}: ${v.vote_sig ? `Countersign voted ${v.vote === "approve" ? "yes" : "no"}` : v.decision === "escalate" ? "handed to the signers" : "reviewed, vote pending"}</b>, ${wait(v.reviewed_at - LIVE.at)} after it was created. <a href="#p-${esc(STATUS.multisig)}-${LIVE.index}">See the new review</a></span>`;
+  } else if (!STATUS) html = statusError ? "The agent's status is unavailable right now; the recorded review above still loads." : "Connecting to the agent…";
+  else if (!STATUS.scenariosEnabled) html = "Live proposals are switched off on this deployment.";
+  else html = `The next scan is at ${utc(scanAt())}, in about ${wait(scanAt() - now())}.`;
+  if (html !== liveHtml) el.innerHTML = liveHtml = html;
+}
+
+async function runLive() {
+  LIVE = { scenario: picked };
+  renderLive();
+  try {
+    const r = await api(`scenario/${LIVE.scenario}`, { method: "POST" });
+    Object.assign(LIVE, { index: r.index, signature: r.signature, at: now(), ahead: 0 });
+    renderLive();
+    await refreshFeed().catch(() => {}); // a failed refresh is not a failed proposal; the poll tries again
+  } catch (e) {
+    LIVE = { scenario: LIVE.scenario, error: e.message };
+    renderLive();
+  }
+}
+
+/** Takes the live run's state from the feed's answer. */
+function trackLive({ reviews, pending = [] }) {
+  if (LIVE?.index && !LIVE.review) {
+    const row = reviews.find((r) => r.idx === LIVE.index);
+    // reviewed but not voted yet: keep waiting, the next scan retries the vote
+    if (row && (row.vote_sig || row.decision === "escalate")) LIVE.review = row;
+    LIVE.ahead = pending.filter((p) => p.idx < LIVE.index).length;
+  }
+  renderLive();
 }
 
 // ---------- the feed ----------
@@ -99,7 +168,7 @@ async function refreshFeed() {
   const data = await api("reviews?limit=25");
   const pend = data.pending || [];
   $("#pending").innerHTML = pend
-    .map((p) => `<div class="pending-card"><span class="spinner"></span><b>#${p.idx}</b> ${esc(SCEN[p.scenario]?.title || p.scenario)} <span class="small">created ${ago(p.created_at)}. Waiting for Countersign's next scan…</span> <a class="small" href="${explorer("tx", p.signature, "devnet")}" target="_blank" rel="noopener">creation tx</a></div>`)
+    .map((p) => `<div class="pending-card"><span class="spinner"></span><b>#${p.idx}</b> ${esc(EXAMPLES[p.scenario]?.title || p.scenario)} <span class="small">created ${ago(p.created_at)}. Waiting for Countersign's scan at ${utc(scanAt(p.created_at, pend.filter((q) => q.idx < p.idx).length))}…</span> <a class="small" href="${explorer("tx", p.signature, "devnet")}" target="_blank" rel="noopener">creation tx</a></div>`)
     .join("");
   $("#feed-count").textContent = `${data.reviews.length} most recent`;
   if (!data.reviews.length) {
@@ -118,6 +187,7 @@ async function refreshFeed() {
       });
     }
   }
+  trackLive(data);
   clearTimeout(pollTimer);
   pollTimer = setTimeout(() => refreshAll().catch(() => {}), pend.length ? 5000 : 20000);
 }
@@ -305,9 +375,14 @@ async function route() {
   }
 }
 
-async function refreshAll() {
+async function loadStatus() {
   STATUS = await api("status");
+  if (STATUS.now) skew = STATUS.now - Date.now();
   renderStatus();
+}
+
+async function refreshAll() {
+  await loadStatus();
   await refreshFeed();
 }
 
@@ -324,14 +399,22 @@ async function main() {
       checkMainnet(SAMPLE.address);
     });
   }
+  $("#live-run").addEventListener("click", runLive);
+  setInterval(renderLive, 5000);
+  // the treasury section above the examples opens with the status: give it a moment, but never wait for it
+  const loaded = loadStatus();
+  const examples = loadExamples(Promise.race([loaded.catch(() => {}), new Promise((r) => setTimeout(r, 1200))])).catch((e) => ($("#scenarios").innerHTML = `<p class="empty">Could not load the examples: ${esc(e.message)}</p>`));
   try {
-    [STATUS, SCEN] = await Promise.all([api("status"), api("scenarios")]);
-    renderStatus();
-    renderScenarios();
+    await loaded;
+    renderLive();
+    if (picked) showExample(); // opened before the section above it appeared
   } catch (e) {
     $("#agent-status").innerHTML = `<span class="dot"></span><span>Agent status unavailable: ${esc(e.message)}</span>`;
+    statusError = true;
+    renderLive();
   }
   renderPolicy().catch(() => {});
+  await examples;
   await refreshFeed().catch((e) => ($("#cards").innerHTML = `<p class="empty">Could not load reviews: ${esc(e.message)}</p>`));
   await route().catch(() => {});
 }
