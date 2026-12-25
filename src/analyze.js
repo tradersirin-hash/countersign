@@ -521,7 +521,7 @@ async function recipientHistory({ network, rpc, cg, vault, sol }) {
     } catch {}
   }
   const ref = sol.add("getSignaturesForAddress + getTransaction (batch)", "the vault's recent outgoing payments (Solana RPC)", { address: vault });
-  const v = await vaultPayments(rpc, vault, { limit: network === "devnet" ? 40 : 25 });
+  const v = await vaultPayments(rpc, vault, { limit: network === "devnet" ? 40 : 20 }); // a free Worker may send 50 requests per check
   const days = v.oldest ? Math.max(1, Math.round((Date.now() - v.oldest) / 864e5)) : null;
   return {
     source: "rpc",

@@ -40,6 +40,7 @@ function rpcFor(env, network) {
     retries: 1,
     keyed: own ? [own] : [],
     spend: own ? spender(env.DB, { limit: dailyLimit(env), network }) : null,
+    publicBatch: network !== "mainnet", // a visitor waits for mainnet checks
   });
 }
 

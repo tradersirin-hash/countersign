@@ -57,10 +57,12 @@ export class RpcError extends Error {
 }
 
 export class Rpc {
-  constructor(urls, { fetchImpl = (...a) => fetch(...a), timeoutMs = 20000, log = null, retries = 2, keyed = [], spend = null } = {}) {
+  constructor(urls, { fetchImpl = (...a) => fetch(...a), timeoutMs = 20000, log = null, retries = 2, keyed = [], spend = null, publicBatch = true } = {}) {
     this.urls = String(urls).split(",").map((u) => u.trim()).filter(Boolean);
     this.keyed = new Set([].concat(keyed).flatMap((k) => String(k || "").split(",")).map((u) => u.trim()).filter(Boolean));
     this.spend = spend;
+    this.overBudget = false;
+    this.publicBatch = publicBatch;
     this.fetchImpl = fetchImpl;
     this.timeoutMs = timeoutMs;
     this.log = log;
@@ -83,7 +85,13 @@ export class Rpc {
   }
 
   async charge(url, method, n) {
-    if (this.spend && this.keyed.has(url)) await this.spend(method, n ?? credits(method));
+    if (!this.spend || !this.keyed.has(url)) return;
+    try {
+      await this.spend(method, n ?? credits(method));
+    } catch (e) {
+      if (e instanceof BudgetError) this.overBudget = true;
+      throw e;
+    }
   }
 
   async call(method, params = []) {
@@ -134,10 +142,14 @@ export class Rpc {
    * JSON-RPC batch: several calls in one HTTP request (one Worker subrequest). Returns results in order;
    * a call that failed gives null. Endpoints that refuse batches (some free tiers) are remembered and the
    * calls then run one by one through call(), so the result is the same, only slower.
+   * With `publicBatch: false` a batch that the configured endpoint refuses goes straight to single calls there:
+   * public mainnet endpoints hold a request they will refuse for about 3 seconds.
    */
   async batch(calls) {
     if (!calls.length) return [];
+    const singles = (url) => !this.publicBatch && this.keyed.has(url) && NO_BATCH.has(url) && !this.overBudget;
     for (const url of this.urls) {
+      if (singles(url)) break;
       if (NO_BATCH.has(url)) continue;
       try {
         await this.charge(url, "batch", calls.reduce((n, [method]) => n + credits(method), 0));
@@ -168,6 +180,7 @@ export class Rpc {
       } catch (e) {
         this.log?.(this.clean(`rpc batch via ${this.label(url)} failed: ${e.message}`));
       }
+      if (singles(url)) break;
     }
     const out = [];
     for (const [method, params] of calls) out.push(await this.call(method, params).catch(() => null));

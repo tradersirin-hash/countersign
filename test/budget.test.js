@@ -62,6 +62,32 @@ test("only requests to the configured endpoint spend credits; a batch spends one
   assert.equal(spent.length, 2);
 });
 
+test("on mainnet a batch the configured endpoint refuses runs as single calls there, not at the slow public ones", async () => {
+  const run = async (keyed, o) => {
+    const asked = [];
+    const fetchImpl = async (url, init) => {
+      const body = JSON.parse(init.body);
+      asked.push(`${url === keyed ? "keyed" : "public"} ${Array.isArray(body) ? "batch" : "single"}`);
+      if (!Array.isArray(body)) return ok(body.method);
+      return url === keyed ? new Response("", { status: 403 }) : new Response(JSON.stringify(body.map((b) => ({ jsonrpc: "2.0", id: b.id, result: b.method }))), { status: 200 });
+    };
+    const rpc = new Rpc(`${keyed},${PUBLIC}`, { fetchImpl, keyed: [keyed], ...o });
+    assert.deepEqual(await rpc.batch([["getSlot", []], ["getBalance", []]]), ["getSlot", "getBalance"]);
+    asked.push("-");
+    assert.deepEqual(await rpc.batch([["getSlot", []]]), ["getSlot"]);
+    return asked;
+  };
+  assert.deepEqual(await run("https://one.rpc-provider.test", { publicBatch: false }), ["keyed batch", "keyed single", "keyed single", "-", "keyed single"]);
+  assert.deepEqual(await run("https://two.rpc-provider.test", {}), ["keyed batch", "public batch", "-", "public batch"], "elsewhere the next endpoint takes the batch");
+  // with the credits used up single calls there would be refused one by one: the public batch is the way out
+  let left = 1;
+  const spend = async () => {
+    if (left-- <= 0) throw new BudgetError("used up");
+  };
+  const asked = await run("https://three.rpc-provider.test", { publicBatch: false, spend }).catch((e) => e);
+  assert.ok(Array.isArray(asked) && asked.at(-1) === "public batch", String(asked));
+});
+
 test("past the day's credits the configured endpoint is skipped and the error says why", async () => {
   const db = await memDb();
   const fetchImpl = async (url) => (url === KEYED ? ok("keyed") : new Response("", { status: 429 }));
