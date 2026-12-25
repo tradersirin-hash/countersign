@@ -23,6 +23,8 @@ COINGECKO_PLAN = "pro"
 PUBLIC_URL = "https://countersign.tradersirin.workers.dev"
 # Credits a day on the configured RPC endpoints (SOLANA_RPC_DEVNET / SOLANA_RPC_MAINNET); counted in D1 (rpc_daily).
 RPC_DAILY_CREDITS = "5000"
+# Requests a day with COINGECKO_DEMO_KEY; counted in D1 (cg_daily). 160 a day stays under 5,000 a month.
+COINGECKO_DEMO_DAILY_CREDITS = "160"
 
 [observability]
 enabled = true
@@ -30,6 +32,7 @@ enabled = true
 # Secrets (set with `wrangler secret put NAME`, never committed):
 #   COINGECKO_API_KEY       Coingecko API key (Analyst for the Solana wallet endpoints; a Demo key works with COINGECKO_PLAN = "demo";
 #                           without a key the agent falls back to Coingecko's keyless public endpoints)
+#   COINGECKO_DEMO_KEY      optional free Demo key, used when COINGECKO_API_KEY is refused (an expired plan)
 #   AGENT_DEVNET_SECRET     Countersign's devnet-only keypair (Vote permission in the demo multisig), solana-keygen JSON array
 #   PROPOSER_DEVNET_SECRET  devnet-only proposer keypair that creates the scenario proposals
 #   SOLANA_RPC_DEVNET       devnet RPC URL (may carry a key; never shown in answers or logs)

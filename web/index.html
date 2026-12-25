@@ -98,7 +98,7 @@
       <ol class="steps">
         <li><b>Watch.</b> A Cloudflare cron runs the agent every 10 minutes. It reads the multisig account straight from Solana, and the newest proposal accounts whenever something changed.</li>
         <li><b>Decode and simulate.</b> It decodes the vault transaction (System, SPL Token, Token-2022, upgrades, Squads config) and replays it with <code>simulateTransaction</code> as the vault, so it sees real balance and authority changes, not labels.</li>
-        <li><b>Price and check with Coingecko.</b> Onchain prices, token identity, liquidity and swap fairness; on mainnet, the vault's whole portfolio and payment history from Coingecko's Solana wallet endpoints.</li>
+        <li><b>Price and check with Coingecko.</b> Onchain prices, token identity, liquidity and swap fairness; on mainnet, the vault's portfolio and payment history from Coingecko's Solana wallet endpoints, or from Solana RPC when the key's plan does not include them.</li>
         <li><b>Decide.</b> The written policy turns facts into approve, reject or hand to signers. Every sentence comes from a template; every number links to the call it came from.</li>
         <li><b>Vote.</b> It sends <code>proposal_approve</code> or <code>proposal_reject</code> with its Vote-only key, with the reason in the memo. An escalation sends no vote.</li>
       </ol>

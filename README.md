@@ -104,6 +104,7 @@ npm run agent                     # Countersign reviews and votes (add --loop to
 npx wrangler d1 create countersign          # put the id in wrangler.toml
 npx wrangler d1 execute countersign --remote --file=schema.sql
 npx wrangler secret put COINGECKO_API_KEY
+npx wrangler secret put COINGECKO_DEMO_KEY   # optional: a free Demo key, used when the first key is refused
 npx wrangler secret put SOLANA_RPC_DEVNET    # RPC URLs that accept Cloudflare Workers traffic
 npx wrangler secret put SOLANA_RPC_MAINNET
 npx wrangler secret put AGENT_DEVNET_SECRET  # contents of .secrets/agent.json
@@ -114,6 +115,8 @@ npx wrangler deploy
 The Solana Foundation's public endpoints refuse Cloudflare Workers and other free endpoints rate-limit them, so the Worker needs its own RPC URLs (a free plan from an RPC provider is enough). The free Workers plan allows one review per cron run; the cron runs every 10 minutes and, while nothing changes, reads only the multisig account.
 
 Requests to the configured endpoints are counted in D1 (`rpc_daily`) against `RPC_DAILY_CREDITS` (default 5,000 a day, set in `wrangler.toml`). The mainnet checker stops at 60% of that, so the agent can always read, and its answers are cached (proposal lists for 10 minutes, reviews for an hour). Endpoint URLs can carry a key, so they never appear in an answer or a log: errors call such an endpoint "configured endpoint".
+
+Coingecko sources are tried in order: `COINGECKO_API_KEY`, then `COINGECKO_DEMO_KEY`, then the keyless public API. When a key is refused (an expired plan, for example) the Worker moves to the next source by itself, remembers it in D1 (`cg_source`), and the page and every card name the source in use. Demo requests are counted (`cg_daily`) and stop at `COINGECKO_DEMO_DAILY_CREDITS` (160 a day, under 5,000 a month).
 
 ## The policy
 

@@ -25,7 +25,7 @@ export async function ensureDemo(db, devnet) {
  * @param {object} o
  * @param {object} o.db        D1-shaped database
  * @param {object} o.rpc       devnet Rpc
- * @param {Function} o.makeCg  () => Coingecko (a fresh trace per review)
+ * @param {Function} o.makeCg  () => Coingecko or a promise of it (a fresh trace per review)
  * @param {object|null} o.agent  Countersign's keypair (Vote permission only), or null to review without voting
  * @param {object} o.devnet    devnet.json
  * @param {object} o.config    devnetConfig(devnet)
@@ -42,6 +42,8 @@ export function migrate(db) {
       db,
       (async () => {
         await db.prepare("CREATE TABLE IF NOT EXISTS rpc_daily (day TEXT PRIMARY KEY, credits INTEGER NOT NULL)").run();
+        await db.prepare("CREATE TABLE IF NOT EXISTS cg_daily (day TEXT PRIMARY KEY, credits INTEGER NOT NULL)").run();
+        await db.prepare("CREATE TABLE IF NOT EXISTS cg_source (id INTEGER PRIMARY KEY, mode TEXT NOT NULL, at INTEGER NOT NULL)").run();
         await Promise.resolve()
           .then(() => db.prepare("ALTER TABLE multisigs ADD COLUMN checked_at INTEGER NOT NULL DEFAULT 0").run())
           .catch(() => {}); // the column exists
@@ -110,7 +112,7 @@ export async function runAgent({ db, rpc, makeCg, agent, devnet, config, policy,
       let left = todo.length;
       for (const entry of todo) {
         if (reviewed >= maxReviews) break;
-        const cg = makeCg();
+        const cg = await makeCg();
         const report = await reviewProposal({ network: "devnet", rpc, cg, multisig: ms, entry, config, policy });
         reviewed++;
         const url = link(`/p/devnet/${address}/${entry.index}`);

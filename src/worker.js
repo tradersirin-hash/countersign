@@ -10,6 +10,7 @@ import devnet from "../devnet.json";
 import policyFile from "../policy.json";
 import { Rpc, RPC_DEFAULTS, redact } from "./rpc.js";
 import { spender, creditsToday, dailyLimit } from "./budget.js";
+import { demoSpender, demoCreditsToday, demoLimit, readSource, saveSource, checkSource } from "./cg-state.js";
 import { Coingecko } from "./coingecko.js";
 import { loadMultisig, loadProposals } from "./reader.js";
 import { reviewProposal } from "./agent.js";
@@ -44,9 +45,19 @@ function rpcFor(env, network) {
   });
 }
 
-function coingecko(env) {
-  return new Coingecko({ key: env.COINGECKO_API_KEY, plan: env.COINGECKO_PLAN || "pro" });
+/** The Coingecko client: the main key, then the Demo key, then keyless. `from` skips sources known to refuse. */
+function coingecko(env, from = null) {
+  return new Coingecko({
+    key: env.COINGECKO_API_KEY,
+    plan: env.COINGECKO_PLAN || "pro",
+    demoKey: env.COINGECKO_DEMO_KEY,
+    from,
+    spend: demoSpender(env.DB, { limit: demoLimit(env) }),
+    onRefused: (mode) => saveSource(env.DB, mode),
+  });
 }
+
+const currentCoingecko = async (env) => coingecko(env, (await readSource(env.DB))?.mode);
 
 function publicUrl(env, path = "") {
   return `${(env.PUBLIC_URL || "https://countersign.tradersirin.workers.dev").replace(/\/$/, "")}${path}`;
@@ -76,10 +87,11 @@ async function ipKey(request) {
 // ---- the agent loop (src/loop.js) ----
 
 async function runCron(env, log) {
+  await checkSource(env.DB, () => coingecko(env)).catch((e) => log(`coingecko source check failed: ${e.message}`));
   return runAgent({
     db: env.DB,
     rpc: rpcFor(env, "devnet"),
-    makeCg: () => coingecko(env),
+    makeCg: () => currentCoingecko(env),
     agent: env.AGENT_DEVNET_SECRET ? await keypairFromSecret(env.AGENT_DEVNET_SECRET) : null,
     devnet,
     config: CONFIG,
@@ -125,7 +137,9 @@ async function status(env) {
     "SELECT COUNT(*) AS reviews, SUM(vote = 'approve') AS approvals, SUM(vote = 'reject') AS rejections, SUM(decision = 'escalate') AS escalations FROM reviews WHERE network = 'devnet'",
   ).first();
   const lastVote = await env.DB.prepare("SELECT runner FROM runs WHERE voted > 0 ORDER BY started_at DESC LIMIT 1").first();
-  const cg = coingecko(env);
+  let cg = await currentCoingecko(env);
+  const demo = cg.mode === "demo" ? { today: await demoCreditsToday(env.DB), limit: demoLimit(env) } : null;
+  if (demo && demo.today >= demo.limit) cg = coingecko(env, "public");
   return {
     agent: devnet.members?.countersign || null,
     lastVoteRunner: lastVote?.runner || null,
@@ -139,6 +153,7 @@ async function status(env) {
     tokens: devnet.tokens,
     dataSource: cg.label,
     walletEndpoints: cg.analyst,
+    demoCredits: demo,
     policy: policy.name,
     scanEveryMinutes: SCAN_EVERY_MINUTES,
     rpcCredits: { today: await creditsToday(env.DB), limit: dailyLimit(env), configured: secretUrls(env).length > 0 },
@@ -240,7 +255,7 @@ async function mainnetReview(env, request, address, idx) {
   if (ms.error) return fail(ms.error, 404);
   const [entry] = await loadProposals(rpc, ms, { count: 1, fromIndex: idx });
   if (!entry || entry.index !== idx) return fail("no such proposal", 404);
-  const cg = coingecko(env);
+  const cg = await currentCoingecko(env);
   const report = await reviewProposal({ network: "mainnet", rpc, cg, multisig: ms, entry, config: {}, policy });
   report.readOnly = true;
   await env.DB.prepare("INSERT OR REPLACE INTO checks (multisig, idx, report, at) VALUES (?, ?, ?, ?)").bind(address, idx, JSON.stringify(report), Date.now()).run();

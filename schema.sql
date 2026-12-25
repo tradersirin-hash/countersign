@@ -79,3 +79,16 @@ CREATE TABLE IF NOT EXISTS rpc_daily (
   day TEXT PRIMARY KEY,             -- UTC date
   credits INTEGER NOT NULL
 );
+
+-- Requests sent today with the Coingecko Demo key.
+CREATE TABLE IF NOT EXISTS cg_daily (
+  day TEXT PRIMARY KEY,             -- UTC date
+  credits INTEGER NOT NULL
+);
+
+-- The Coingecko source that answered last (one row).
+CREATE TABLE IF NOT EXISTS cg_source (
+  id INTEGER PRIMARY KEY,
+  mode TEXT NOT NULL,               -- pro | demo | public
+  at INTEGER NOT NULL
+);

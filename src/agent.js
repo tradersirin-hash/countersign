@@ -20,6 +20,7 @@ export async function reviewProposal({ network, rpc, cg, multisig, entry, config
   report.verdict = verdict(decision, checks);
   report.policyName = policy.name;
   report.coingeckoTrace = cg.trace;
+  report.dataSource = cg.label; // the source may have changed on the way (a refused key)
   return report;
 }
 
