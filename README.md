@@ -16,7 +16,7 @@ Countersign joins a Squads v4 multisig as a member with one permission: **Vote**
 | **Are its answers grounded in data?** | Every number in a brief is a row in a fact table, and every row names the call that produced it (`cg3` = a Coingecko call, `sol4` = a Solana read). Click a source chip on any card, or **Show the API**, to see the endpoint, its parameters and why it was called. The sentences are fixed templates; nothing in them is free-form. |
 | **Is Coingecko data doing the work?** | Coingecko answers decide the vote: whether a token is real, whether the token named in the memo is the one Coingecko lists, what the transfer is worth, what share of the treasury it is, how a swap compares with market value, and how deep the token's liquidity is. See [How Coingecko API is used](#how-coingecko-api-is-used). |
 | **Is Solana used for real?** | Squads v4 accounts are decoded and the vote instructions are built by hand from the program's IDL (no SDK). Each proposal is simulated with `simulateTransaction`. Votes are real Squads `proposal_approve` / `proposal_reject` transactions with the reason in a memo. Any mainnet multisig can be checked read-only. |
-| **Can I run it from the README?** | `npm ci --ignore-scripts && npm run demo:offline` needs no keys and no network. `npm test` runs the suite. The [live app](https://countersign.tradersirin.workers.dev) needs no wallet: each example opens its recorded review at once ([web/recorded.json](web/recorded.json), saved from the live agent), and the next button creates a real proposal of the same kind on devnet for the cron to find. |
+| **Can I run it from the README?** | `npm ci --ignore-scripts && npm run demo:offline` needs no keys and no network. `npm test` runs the suite. The [live app](https://countersign.tradersirin.workers.dev) needs no wallet: it opens on one recorded proposal and asks whether you would sign it, then shows what it really does and how Countersign voted. Each example opens its recorded review at once ([web/recorded.json](web/recorded.json), saved from the live agent), and the next button creates a real proposal of the same kind on devnet for the cron to find. |
 | **Who would use it next week?** | The signers of a Squads treasury (a startup, a DAO, a grants program), at the moment before they sign their next proposal. |
 
 ## What it does
@@ -42,8 +42,8 @@ What the demo treasury's proposals look like after review (from `npm run demo:of
 
 | | |
 |---|---|
-| ![The live page: the agent's status, the demo treasury and its three members](docs/home.png) | ![A look-alike payee: same first and last 4 characters as a known payee, a different address](docs/card-lookalike.png) |
-| The live page: the agent loop's status, the demo treasury, and Countersign's single permission. | A look-alike payee: the address starts and ends like the design studio's. Countersign votes no. |
+| ![The live page: a proposal whose note says 2,000 USDC while the transaction sends 20,000, and Countersign's no vote](docs/home.png) | ![A look-alike payee: same first and last 4 characters as a known payee, a different address](docs/card-lookalike.png) |
+| The live page asks first: would you sign this? The note says 2,000 USDC, the transaction sends 20,000, and Countersign voted no. | A look-alike payee: the address starts and ends like the design studio's. Countersign votes no. |
 
 ![Show the API: the fact table, every Coingecko call with its parameters and reason, and every Solana read](docs/show-api.png)
 

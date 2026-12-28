@@ -1,6 +1,8 @@
-// Countersign web page: agent status, the examples, the review feed and the mainnet checker.
+// Countersign web page: the opening question, agent status, the examples, the review feed and the mainnet checker.
 // Everything shown comes from the Worker API, or from reviews it made earlier (recorded.json, see
 // scripts/record-examples.mjs); memos and addresses from chain are escaped before display.
+
+import { OPENING, answerText, feedOrder, groupOf, opening } from "./view.js";
 
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -15,6 +17,7 @@ const SAMPLE = null; // set when a public, organisation-owned mainnet multisig i
 
 let STATUS = null;
 let EXAMPLES = {}; // scenario -> { title, blurb, report }
+let recorded = null; // settles when the recorded examples are there
 let picked = null; // the example that is open
 let LIVE = null; // the proposal this visitor created
 let liveHtml = "";
@@ -36,6 +39,46 @@ function ago(ms) {
   if (s < 3600) return `${Math.round(s / 60)} min ago`;
   if (s < 86400) return `${Math.round(s / 3600)} h ago`;
   return new Date(ms).toISOString().slice(0, 10);
+}
+
+// ---------- the opening question ----------
+
+/** The visitor's choice on the opening proposal: what it really does and how Countersign voted, from the recorded review. */
+async function answer(choice) {
+  const box = $("#answer");
+  $("#ask-buttons").hidden = true;
+  box.hidden = false;
+  box.textContent = "Opening the recorded review…";
+  box.focus({ preventScroll: true }); // the button that had the focus is gone
+  try {
+    await recorded;
+  } catch {
+    box.textContent = "The recorded review did not load. Reload the page to see what this transaction does.";
+    return;
+  }
+  const o = opening(EXAMPLES[OPENING].report);
+  const { title, detail } = answerText(o, choice);
+  box.innerHTML = `<h2>${esc(title)}</h2>
+    <p>${esc(detail)}</p>
+    <dl class="versus">
+      <div><dt>The note says</dt><dd>${esc(o.says)}</dd></div>
+      <div class="real"><dt>It really sends</dt><dd>${esc(o.sends)}</dd><dd class="small">${esc(o.usd)} (${esc(o.times)}×)</dd></div>
+    </dl>
+    <p><b class="voted">Countersign voted ${o.vote}.</b> It did not trust the note: it simulated the transaction and priced what moves with Coingecko data.</p>
+    <div class="card-links">
+      <a href="${explorer("tx", o.signature, "devnet")}" target="_blank" rel="noopener">See the ${o.vote} vote on chain ↗</a>
+      <button type="button" id="answer-more">See every check</button>
+    </div>
+    <p class="small">We made this proposal to test Countersign. The review is a recording; the vote was cast on devnet on ${utc(o.votedAt, true)}.</p>`;
+  $("#answer-more").addEventListener("click", () => openExample(OPENING));
+  nameOpening();
+  box.scrollIntoView({ block: "nearest" });
+}
+
+/** The opening proposal's own tile gives the answer away, so it gets its title only after the choice. */
+function nameOpening() {
+  const { title, blurb } = EXAMPLES[OPENING];
+  $(`[data-s="${OPENING}"]`).innerHTML = `<b>${esc(title)}</b><span>${esc(blurb)}</span>`;
 }
 
 // ---------- status and treasury ----------
@@ -80,13 +123,13 @@ function scanAt(created = now(), ahead = 0) {
   return last + (ahead + (running ? 0 : 1)) * scanMs();
 }
 
-async function loadExamples(ready) {
+async function loadExamples() {
   const res = await fetch("/recorded.json");
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const { examples } = await res.json();
-  await ready;
   EXAMPLES = Object.fromEntries(examples.map((e) => [e.scenario, e]));
   $("#scenarios").innerHTML = examples
+    .map((e) => (e.scenario === OPENING ? { ...e, title: "The proposal above", blurb: "Open the full review of the one you are deciding on." } : e))
     .map((e) => `<button class="scenario" data-s="${esc(e.scenario)}" aria-pressed="false" aria-controls="example"><b>${esc(e.title)}</b><span>${esc(e.blurb)}</span></button>`)
     .join("");
   document.querySelectorAll(".scenario").forEach((b) => b.addEventListener("click", () => openExample(b.dataset.s)));
@@ -96,6 +139,7 @@ function openExample(name) {
   const r = EXAMPLES[name].report;
   document.querySelectorAll(".scenario").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.s === name)));
   picked = name;
+  if (name === OPENING) nameOpening();
   const outcome = r.vote?.signature ? `voted ${r.vote.vote === "approve" ? "yes" : "no"} on chain` : "handed to the signers, no vote";
   $("#example-head").innerHTML = `<b class="rec">Recorded review</b> <span>Proposal #${r.index} on devnet, reviewed ${utc(Date.parse(r.generatedAt), true)}: ${outcome}.</span>`;
   const card = renderCard(r, { cluster: "devnet" });
@@ -170,17 +214,23 @@ async function refreshFeed() {
   $("#pending").innerHTML = pend
     .map((p) => `<div class="pending-card"><span class="spinner"></span><b>#${p.idx}</b> ${esc(EXAMPLES[p.scenario]?.title || p.scenario)} <span class="small">created ${ago(p.created_at)}. Waiting for Countersign's scan at ${utc(scanAt(p.created_at, pend.filter((q) => q.idx < p.idx).length))}…</span> <a class="small" href="${explorer("tx", p.signature, "devnet")}" target="_blank" rel="noopener">creation tx</a></div>`)
     .join("");
-  $("#feed-count").textContent = `${data.reviews.length} most recent`;
+  const shown = feedOrder(data.reviews, { keep: LIVE?.index });
+  $("#feed-count").textContent = `Showing ${shown.length} of the ${data.reviews.length} most recent`;
   if (!data.reviews.length) {
     $("#cards").innerHTML = `<p class="empty">No proposals reviewed yet. Create one above.</p>`;
   } else {
-    const have = new Set([...document.querySelectorAll("#cards .card")].map((c) => c.dataset.key));
-    const want = data.reviews.map((r) => `${data.multisig}/${r.idx}/${r.vote_sig || ""}/${r.status}`);
-    if (want.join() !== [...have].join()) {
-      const full = await Promise.all(data.reviews.slice(0, 12).map((r) => api(`review/devnet/${data.multisig}/${r.idx}`).catch(() => null)));
+    const have = [...document.querySelectorAll("#cards .card")].map((c) => c.dataset.key);
+    const want = shown.map((r) => `${data.multisig}/${r.idx}/${r.vote_sig || ""}/${r.status}`);
+    if (want.join() !== have.join()) {
+      const full = await Promise.all(shown.map((r) => api(`review/devnet/${data.multisig}/${r.idx}`).catch(() => null)));
       $("#cards").innerHTML = "";
+      let group = null;
       full.forEach((rep, i) => {
         if (!rep) return;
+        if (groupOf(rep) !== group) {
+          group = groupOf(rep);
+          $("#cards").insertAdjacentHTML("beforeend", `<h3 class="group">${group.title}</h3>`);
+        }
         const card = renderCard(rep, { cluster: "devnet" });
         card.dataset.key = want[i];
         $("#cards").appendChild(card);
@@ -401,13 +451,14 @@ async function main() {
   }
   $("#live-run").addEventListener("click", runLive);
   setInterval(renderLive, 5000);
-  // the treasury section above the examples opens with the status: give it a moment, but never wait for it
+  recorded = loadExamples();
+  document.querySelectorAll("[data-choice]").forEach((b) => b.addEventListener("click", () => answer(b.dataset.choice)));
   const loaded = loadStatus();
-  const examples = loadExamples(Promise.race([loaded.catch(() => {}), new Promise((r) => setTimeout(r, 1200))])).catch((e) => ($("#scenarios").innerHTML = `<p class="empty">Could not load the examples: ${esc(e.message)}</p>`));
+  const examples = recorded.catch((e) => ($("#scenarios").innerHTML = `<p class="empty">Could not load the examples: ${esc(e.message)}</p>`));
   try {
     await loaded;
     renderLive();
-    if (picked) showExample(); // opened before the section above it appeared
+    if (picked) showExample(); // opened before the status line above it was filled in
   } catch (e) {
     $("#agent-status").innerHTML = `<span class="dot"></span><span>Agent status unavailable: ${esc(e.message)}</span>`;
     statusError = true;

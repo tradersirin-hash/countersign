@@ -18,13 +18,14 @@
   <meta name="twitter:image" content="https://countersign.tradersirin.workers.dev/og.png">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/style.css">
+  <link rel="modulepreload" href="/view.js">
 </head>
 <body>
   <header class="top">
     <div class="wrap top-row">
       <a class="brand" href="/"><img src="/favicon.svg" alt="" width="28" height="28"><span>Countersign</span></a>
       <nav>
-        <a href="#try">Try it</a>
+        <a href="#try">Examples</a>
         <a href="#feed">Votes</a>
         <a href="#mainnet">Check mainnet</a>
         <a href="#policy">Policy</a>
@@ -34,24 +35,33 @@
   </header>
 
   <main>
-    <section class="hero wrap">
+    <section class="hero wrap" id="decide">
+      <p class="origin"><span class="net">devnet example</span> A proposal from our <a href="#treasury">demo treasury</a>. Test tokens, no real money.</p>
+      <h1>Would you sign this?</h1>
+      <p class="lede">A team's vault pays when 2 of its 3 members approve. The proposer already has. You are next.</p>
+      <div class="ask">
+        <p class="ask-label">Proposal #4. The proposer wrote:</p>
+        <blockquote class="ask-note" id="ask-note">Pay design invoice #4: 2,000 USDC to Design studio</blockquote>
+        <div class="ask-buttons" id="ask-buttons">
+          <button type="button" class="choice" data-choice="sign">Sign</button>
+          <button type="button" class="choice" data-choice="refuse">Refuse</button>
+          <span class="small">No wallet needed. Nothing is sent.</span>
+        </div>
+        <div class="answer" id="answer" tabindex="-1" aria-live="polite" hidden></div>
+      </div>
+    </section>
+
+    <section class="wrap about">
+      <h2>A second signer that reads the transaction first</h2>
       <p class="kicker">Feb 2025: Bybit's signers approved a $1.5B transaction they could not read.</p>
-      <h1>A second signer that reads the transaction first.</h1>
       <p class="lede">Countersign is a member of your Squads multisig with one permission: <b>Vote</b>. For every proposal it simulates the transaction, prices it with Coingecko data, tells the signers in plain words what will really happen, and votes yes or no on chain by itself, following a written policy. It cannot propose, execute or move funds.</p>
       <div class="agent-status" id="agent-status" aria-live="polite">
         <span class="dot"></span><span>Connecting to the agent…</span>
       </div>
     </section>
 
-    <section class="wrap treasury" id="treasury" hidden>
-      <h2>The demo treasury <span class="net">devnet</span></h2>
-      <div class="grid3" id="members"></div>
-      <p class="small" id="treasury-links"></p>
-      <p class="small note" id="alias-note"></p>
-    </section>
-
     <section class="wrap" id="try">
-      <h2>Try it: would you sign this?</h2>
+      <h2>Six proposals, and what Countersign did</h2>
       <p class="sub">Pick a proposal to open the review Countersign already made of it on devnet: what the transaction really does, every check, and the vote. Then create a new one and watch it vote.</p>
       <div class="scenarios" id="scenarios"></div>
       <div class="example" id="example" hidden>
@@ -72,6 +82,7 @@
         <h2>What Countersign saw, and how it voted</h2>
         <span class="small" id="feed-count"></span>
       </div>
+      <p class="sub">Sorted by vote, not by date: rejected first, then handed to signers, then approved.</p>
       <div id="pending"></div>
       <div id="cards" class="cards"><p class="empty">Loading reviews…</p></div>
     </section>
@@ -102,6 +113,13 @@
         <li><b>Decide.</b> The written policy turns facts into approve, reject or hand to signers. Every sentence comes from a template; every number links to the call it came from.</li>
         <li><b>Vote.</b> It sends <code>proposal_approve</code> or <code>proposal_reject</code> with its Vote-only key, with the reason in the memo. An escalation sends no vote.</li>
       </ol>
+    </section>
+
+    <section class="wrap treasury" id="treasury" hidden>
+      <h2>The demo treasury <span class="net">devnet</span></h2>
+      <div class="grid3" id="members"></div>
+      <p class="small" id="treasury-links"></p>
+      <p class="small note" id="alias-note"></p>
     </section>
   </main>
 
